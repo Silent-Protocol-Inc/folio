@@ -239,7 +239,7 @@ function aiRecommendation(){
  const proposal=adviceProposal?.advice;
  const body=!proposal?'<p class="form-note">Generate a private planning proposal from your transactions, budgets, debts, subscriptions, goals, and investments. Only aggregate financial figures are sent when you choose a provider.</p><div class="cluster">'+button('advice-codex','Ask Codex','','btn primary')+button('advice-claude','Ask Claude','','btn')+'</div>':
   '<p>'+safe(proposal.summary)+'</p>'+(proposal.actions.length?'<div class="history">'+proposal.actions.map(action=>'<div class="list-item"><div class="row-main"><strong>'+safe(action.category)+' budget</strong><small>'+safe(action.reason)+'</small></div><b>'+safe(report(action.amount))+'</b></div>').join('')+'</div>'+button('advice-apply','Apply budget proposal','','btn primary'):'')+(proposal.watchlist.length?'<ul class="advice-watchlist">'+proposal.watchlist.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ul>':'')+button('advice-clear','Generate another','','btn');
- return section('AI financial plan','Educational guidance. Review every proposal before applying it.',body);
+ return '<section class="panel ai-plan">'+panelTitle('AI financial plan','Educational guidance. Review every proposal before applying it.')+body+'</section>';
 }
 async function generateAdvice(provider){
  adviceProposal={loading:true};render();

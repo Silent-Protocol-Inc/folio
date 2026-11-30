@@ -239,7 +239,7 @@ function aiRecommendation(){
  const proposal=adviceProposal?.advice;
  const body=!proposal?'<p class="form-note">Generate a private planning proposal from your transactions, budgets, debts, subscriptions, goals, and investments. Only aggregate financial figures are sent when you choose a provider.</p><div class="cluster">'+button('advice-codex','Ask Codex','','btn primary')+button('advice-claude','Ask Claude','','btn')+'</div>':
   '<p>'+safe(proposal.summary)+'</p>'+(proposal.actions.length?'<div class="history">'+proposal.actions.map(action=>'<div class="list-item"><div class="row-main"><strong>'+safe(action.category)+' budget</strong><small>'+safe(action.reason)+'</small></div><b>'+safe(report(action.amount))+'</b></div>').join('')+'</div>'+button('advice-apply','Apply budget proposal','','btn primary'):'')+(proposal.watchlist.length?'<ul class="advice-watchlist">'+proposal.watchlist.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ul>':'')+button('advice-clear','Generate another','','btn');
- return section('AI financial plan','Educational guidance. Review every proposal before applying it.',body);
+ return '<section class="panel ai-plan">'+panelTitle('AI financial plan','Educational guidance. Review every proposal before applying it.')+body+'</section>';
 }
 async function generateAdvice(provider){
  adviceProposal={loading:true};render();
@@ -267,7 +267,7 @@ function filteredTransactions() {
  return window.Folio.assets.sortTransactions(rows,filter.sort,filter.direction);
 }
 function transactionRows() {
- return filteredTransactions().map(item=>'<div class="list-item transaction-row"><div class="tx-name">'+txIcon(item)+'<div class="row-main"><strong>'+safe(item.title)+'</strong><small>'+safe(item.balanceAdjustment?'Balance correction'+(item.note?' · '+item.note:''):item.account||item.category)+'</small></div></div><span class="cell">'+safe(item.category)+'</span><span class="cell">'+safe(displayDate(item.date))+'</span><div class="amount">'+txText(item)+'<small>'+safe(item.currency===state.currency?displayDate(item.date):'≈ '+report(base(item)))+'</small></div>'+iconButton('transaction','Edit '+item.title,'edit',attr(item))+'</div>').join('')||empty('No transactions match your filters.');
+ return filteredTransactions().map(item=>'<div class="list-item transaction-row"><div class="tx-name">'+txIcon(item)+'<div class="row-main"><strong>'+safe(item.title)+'</strong><small>'+safe(item.cashAllocation?'Internal cash allocation':item.balanceAdjustment?'Balance correction'+(item.note?' · '+item.note:''):item.account||item.category)+'</small></div></div><span class="cell">'+safe(item.category)+'</span><span class="cell">'+safe(displayDate(item.date))+'</span><div class="amount">'+txText(item)+'<small>'+safe(item.currency===state.currency?displayDate(item.date):'≈ '+report(base(item)))+'</small></div>'+(item.cashAllocation?chip('Linked') : iconButton('transaction','Edit '+item.title,'edit',attr(item)))+'</div>').join('')||empty('No transactions match your filters.');
 }
 function transactions() {
  return title('Transactions','Add and review money coming in and going out.')+
@@ -525,6 +525,65 @@ function unassignedCashForm() {
  adaptAssignment($('#modal-form',modal),allTypes);
 }
 
+const cashAccounts=()=>state.accounts.filter(account=>['bank','emoney','cash'].includes(account.type));
+function allocationGroups() {
+ const groups=new Map(), reversed=new Set();
+ for(const item of state.transactions)if(item.cashAllocation){
+  if(!groups.has(item.cashAllocation.id))groups.set(item.cashAllocation.id,[]);
+  groups.get(item.cashAllocation.id).push(item);
+  if(item.cashAllocation.reverseOf)reversed.add(item.cashAllocation.reverseOf);
+ }
+ return [...groups.entries()].filter(([,rows])=>!rows[0].cashAllocation.reverseOf).map(([id,rows])=>({id,rows,reversed:reversed.has(id)}));
+}
+function allocationRow(index) {
+ return '<div class="cash-allocation-row" data-allocation-row>'+select('Destination','accountId',cashAccounts().map(account=>[account.id,account.name]),'','','')+
+  field('Amount in '+state.currency,'amount','','number','min="0.01" max="100000000000000" step="0.01" inputmode="decimal" required')+
+  '<button type="button" class="btn icon-button" data-allocation-remove aria-label="Remove allocation row" title="Remove allocation row">'+icon('close')+'</button></div>';
+}
+function cashAllocationForm() {
+ if(!cashAccounts().length)return feedback('Add a bank, e-wallet, or cash source before allocating cash.');
+ const fields='<p class="form-note wide">Move unassigned cash into existing money sources. Original transactions stay unchanged.</p>'+dateField('Effective date','date',today(),true,today())+
+  '<div id="cash-allocation-rows" class="wide"></div><button type="button" class="btn wide" id="cash-allocation-add">'+icon('plus')+'Add destination</button><div id="cash-allocation-preview" class="allocation-preview wide" aria-live="polite"></div>';
+ formModal('Allocate cash',fields,'Save allocation',event=>{
+  const date=event.target.elements.date.value;
+  const allocations=[...event.target.querySelectorAll('[data-allocation-row]')].map(row=>({accountId:row.querySelector('[name=accountId]').value,amount:Number(row.querySelector('[name=amount]').value)}));
+  const available=window.Folio.balance.unassignedCashThrough(state.transactions,date);
+  const allocated=round(sum(allocations,row=>row.amount)*state.reportRate);
+  if(!date)return feedback('Choose an effective date.');
+  if(!allocations.length)return feedback('Add at least one destination.');
+  if(allocations.some(row=>!(row.amount>0)))return feedback('Enter a positive amount for every destination.');
+  if(allocated>available)return feedback('Allocation exceeds unassigned cash on that date.');
+  try {
+   const allocationId=uid();
+   const entries=window.Folio.balance.allocationEntries({allocationId,date,currency:state.currency,rate:state.reportRate,rateDate:state.reportDate||'',accounts:state.accounts,allocations,makeId:()=>uid()});
+   update(next=>next.transactions.push(...entries),'Cash allocated.');
+  } catch(error) {feedback(error.message);}
+ });
+ const form=$('#modal-form',modal), rows=$('#cash-allocation-rows',form), preview=$('#cash-allocation-preview',form);
+ const add=()=>{rows.insertAdjacentHTML('beforeend',allocationRow(rows.children.length));draw();};
+ const draw=()=>{
+  const date=form.elements.date.value||today();
+  const available=window.Folio.balance.unassignedCashThrough(state.transactions,date);
+  const allocated=round(sum([...rows.querySelectorAll('[name=amount]')],input=>Number(input.value)||0)*state.reportRate);
+  preview.innerHTML='<span>Available <b>'+safe(report(available))+'</b></span><span>Allocated <b>'+safe(report(allocated))+'</b></span><span>Remainder <b>'+safe(report(available-allocated))+'</b></span>';
+ };
+ $('#cash-allocation-add',form).addEventListener('click',add);
+ rows.addEventListener('click',event=>{const remove=event.target.closest('[data-allocation-remove]');if(remove&&rows.children.length>1){remove.closest('[data-allocation-row]').remove();draw();}});
+ form.addEventListener('input',draw);add();
+}
+function reverseCashAllocation(id) {
+ const group=allocationGroups().find(item=>item.id===id);
+ if(!group||group.reversed)return feedback('This allocation is already reversed.');
+ const source=group.rows.find(row=>row.cashAllocation.role==='source');
+ const allocations=group.rows.filter(row=>row.cashAllocation.role==='destination').map(row=>({accountId:row.accountId,amount:row.amount}));
+ confirmAction('Reverse cash allocation?','Return this allocation to Unassigned cash. The original ledger entries stay visible.','Reverse allocation',()=>{
+  try {
+   const entries=window.Folio.balance.allocationEntries({allocationId:uid(),date:today(),currency:source.currency,rate:source.rate,rateDate:source.rateDate||'',accounts:state.accounts,allocations,reverseOf:id,makeId:()=>uid()});
+   update(next=>next.transactions.push(...entries),'Cash allocation reversed.');
+  } catch(error) {feedback(error.message);}
+ });
+}
+
 function accountForm(id) {
  const existing=state.accounts.find(account=>account.id===id);
  const account=existing??{name:'',type:'bank'};
@@ -566,6 +625,7 @@ function history(items,label,currency) {
 function recordForm(kind,id) {
  const existing=id?itemBy(kind,id):null;
  if(id&&!existing)return;
+ if(existing?.cashAllocation)return feedback('Reverse linked cash allocations from Settings.');
  const item=existing||{currency:state.currency,rate:state.reportRate,rateDate:state.reportDate};
  const linked=item.link;
  const fixedCurrency=linked||(kind==='debt'&&item.payments?.length)||(kind==='goal'&&item.contributions?.length);
@@ -758,15 +818,21 @@ function settings() {
   const type=assetCategoryTypes.find(([value])=>value===category.type)?.[1]??'Other';
   return '<div class="asset-structure-category"><div class="list-item"><div class="row-main"><strong>'+safe(category.name)+'</strong><small>'+safe(type)+'</small></div>'+iconButton('asset-category-edit','Edit '+category.name,'edit',attr(category))+'</div>'+groups+'</div>';
  }).join('');
- const unassignedTransactions=state.transactions.filter(item=>!item.accountId);
+ const unassignedBalance=window.Folio.balance.unassignedCashThrough(state.transactions,today());
  const assignedCategory=categoryBy(state.unassignedCashAssignment?.categoryId);
  const assignedGroup=assetGroupBy(state.unassignedCashAssignment?.groupId);
- const unassignedRow=unassignedTransactions.length?'<div class="list-item"><div class="row-main"><strong>Unassigned cash</strong><small>'+(assignedCategory?safe(assignedCategory.name+(assignedGroup?' · '+assignedGroup.name:'')):'Automatic cash category')+'</small></div>'+button('unassigned-cash-assign',assignedCategory?'Change assignment':'Assign','','btn')+'</div>':'';
+ const unassignedRow=(unassignedBalance||state.transactions.some(item=>!item.accountId))?'<div class="list-item"><div class="row-main"><strong>Unassigned cash</strong><small>'+safe(report(unassignedBalance))+' · '+(assignedCategory?safe(assignedCategory.name+(assignedGroup?' · '+assignedGroup.name:'')):'Automatic cash category')+'</small></div><div class="cluster">'+button('cash-allocate','Allocate cash','','btn primary')+button('unassigned-cash-assign',assignedCategory?'Change grouping':'Assign grouping','','btn')+'</div></div>':'';
+ const allocationHistory=allocationGroups().map(group=>{
+  const source=group.rows.find(row=>row.cashAllocation.role==='source');
+  const destinations=group.rows.filter(row=>row.cashAllocation.role==='destination').map(row=>row.account).join(', ');
+  return '<div class="list-item"><div class="row-main"><strong>'+safe(money(source.amount,source.currency))+' to '+safe(destinations)+'</strong><small>'+safe(displayDate(source.date))+' · '+(group.reversed?'Reversed':'Completed')+'</small></div>'+(group.reversed?chip('Reversed'):button('cash-allocation-reverse','Reverse','','btn','data-id="'+safe(group.id)+'"'))+'</div>';
+ }).join('');
  openModal('Settings','<section class="settings-block"><h3>Reporting currency</h3><p class="form-note">Dashboard totals use this currency. Each record keeps its original amount and exchange rate.</p><form id="settings-currency" class="form-grid">'+
  select('Currency','currency',currencies,state.currency)+field('IDR per 1 unit (optional)','manual',state.currency==='IDR'?'':state.reportRate,'number',digits)+
  '<p class="wide form-note">Leave the rate blank to use the latest Frankfurter reference rate.</p><button type="submit" class="btn primary wide">Save reporting currency</button><p class="error wide" hidden role="alert"></p></form></section>'+
  '<section class="settings-block"><div class="panel-title"><div><h3>Balance structure</h3><p class="form-note">Create optional categories and subcategories for banks, wallets, brokers, and exchanges.</p></div></div>'+unassignedRow+structureRows+(state.assetCategories.length?'':empty('No custom categories yet. Existing records use automatic categories.'))+'<div class="cluster">'+button('asset-category-add','Add category','plus')+button('asset-group-add','Add subcategory')+'</div></section>'+
  '<section class="settings-block"><div class="panel-title"><div><h3>Money sources</h3><p class="form-note">Bank, e-wallet, and cash balances come from their linked transactions.</p></div>'+button('account-add','Add source','plus')+'</div>'+sourceRows+(state.accounts.length?'':empty('No money sources yet. Legacy cash remains included in your total.'))+'<div class="cluster">'+button('balance-adjustment',state.transactions.length?'Adjust a balance':'Set opening balance','wallet')+'</div></section>'+
+ (allocationHistory?'<section class="settings-block"><h3>Cash allocation history</h3><p class="form-note">Internal movements stay outside income, spending, budgets, and cash flow.</p>'+allocationHistory+'</section>':'')+
  '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Your records are saved to this Folio account. Export a backup any time.</p><div class="cluster">'+button('backup','Export backup','download')+button('restore','Import backup')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div></section>'+
  '<section class="settings-block"><h3>Account</h3><p class="form-note">Manage your password, passkeys, and sign-in session.</p>'+button('security','Security','settings')+'</section>');
  const form=$('#settings-currency',modal);
@@ -810,7 +876,8 @@ function validBackup(db) {
    Array.isArray(x.payments)&&x.payments.every(entry=>validAmount(entry?.amount)&&validDate(entry.date)&&(!entry.txId||validText(entry.txId)))&&round(sum(x.payments,entry=>entry.amount))<=x.amount)&&
   db.subscriptions.every(x=>validDate(x.due)&&Object.hasOwn(cycles,x.cycle)&&['active','paused'].includes(x.status)&&validLead(x.lead)&&(!x.anchor||(Number.isInteger(x.anchor)&&x.anchor>=1&&x.anchor<=31)))&&
   db.goals.every(x=>(!x.due||validDate(x.due))&&Array.isArray(x.contributions)&&x.contributions.every(entry=>Number.isFinite(entry?.amount)&&validAmount(Math.abs(entry.amount))&&validDate(entry.date))&&savings(x)>=0)&&
-  db.budgets.every(x=>expenseCategories.includes(x.category))&&validInvestments(db.investments,categoryIds,groupById);
+  db.budgets.every(x=>expenseCategories.includes(x.category))&&validInvestments(db.investments,categoryIds,groupById)&&
+  window.Folio.balance.validAllocationLedger(db.transactions,accounts);
 }
 async function importBackup(event) {
  const file=event.target.files[0];event.target.value='';
@@ -915,6 +982,8 @@ document.addEventListener('click',event=>{
   case 'asset-group-edit':assetGroupForm(id);break;
   case 'asset-group-delete':removeAssetGroup(id);break;
   case 'unassigned-cash-assign':unassignedCashForm();break;
+  case 'cash-allocate':cashAllocationForm();break;
+  case 'cash-allocation-reverse':reverseCashAllocation(id);break;
   case 'account-add':accountForm();break;
   case 'account-edit':accountForm(id);break;
   case 'account-delete':removeAccount(id);break;

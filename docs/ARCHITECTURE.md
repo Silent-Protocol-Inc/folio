@@ -56,7 +56,7 @@ Each account row holds the whole workspace as one JSON document plus a `revision
   "assetGroups":     [{ "id", "categoryId", "name" }],
   "unassignedCashAssignment": { "categoryId", "groupId?" },
   "accounts":      [{ "id", "name", "type": "bank|emoney|cash|other", "categoryId?", "groupId?" }],
-  "transactions":  [{ "id", "date", "type": "income|expense", "title", "amount", "currency", "rate", "account", "accountId?", "category", "note", "balanceAdjustment?": true }],
+  "transactions":  [{ "id", "date", "type": "income|expense", "title", "amount", "currency", "rate", "account", "accountId?", "category", "note", "balanceAdjustment?": true, "cashAllocation?": { "id", "role": "source|destination", "reverseOf?" } }],
   "budgets":       [{ "id", "title", "category", "amount", "currency", "rate" }],
   "debts":         [{ "id", "title", "source", "direction": "owe|owed", "amount", "due", "lead", "payments": [{ "date", "amount" }] }],
   "subscriptions": [{ "id", "title", "amount", "cycle": "weekly|monthly|yearly", "due", "status": "active|paused", "lead" }],
@@ -70,6 +70,8 @@ Each account row holds the whole workspace as one JSON document plus a `revision
 **Saving.** The browser sends `{ workspace, revision }`. The server stores it only if `revision` matches the stored value, then increments it (`UPDATE … WHERE revision = ?`). A stale tab gets `409` and must reload, so two windows can't silently overwrite each other. The JSON is capped at 1 MB and checked by `admissibleWorkspace()`; the browser runs a stricter `validBackup()` on imports.
 
 `unassignedCashAssignment` places the aggregate balance of transactions without an `accountId` in a managed category or subcategory. It changes presentation only and never rewrites the original transactions.
+
+A cash allocation is one balanced group of `balanceAdjustment` transactions sharing `cashAllocation.id`: one unassigned source entry and one or more destination entries linked by `accountId`. The group nets to zero, preserves the tracked total, and stays outside income, expense, budget, and cash-flow reporting. A reversal adds one inverse group with `reverseOf`; it never edits the original group. The server validates the full group, destination source types, effective-date availability, and revision before atomically replacing the workspace JSON.
 
 ## Security model
 

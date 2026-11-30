@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { admissibleWorkspace } from '../server/workspace-schema.js';
+import { allocationEntries } from '../public/balance.js';
 
 const port = 4700 + Math.floor(Math.random() * 200);
 const origin = `http://localhost:${port}`;
@@ -141,9 +142,27 @@ test('account: sign in, forced password change, workspace round trip', async () 
   assert.equal(back.workspace.investments.length, demo.investments.length);
   assert.equal(back.workspace.transactions.find((row) => row.balanceAdjustment)?.category, 'Balance adjustment');
 
-  const broken = await call('/api/workspace', { method: 'PUT', body: { revision, workspace: { ...demo, version: 2 } } });
+  const allocated = structuredClone(demo);
+  allocated.transactions.push({ id: 'unassigned-opening', date: '2026-11-01', type: 'income', title: 'Unassigned opening', amount: 5_000, currency: 'IDR', rate: 1, rateDate: '', account: 'Cash balance', category: 'Balance adjustment', note: '', balanceAdjustment: true });
+  allocated.transactions.push(...allocationEntries({
+    allocationId: 'allocation-1', date: '2026-11-23', currency: 'IDR', rate: 1, rateDate: '', accounts: allocated.accounts,
+    allocations: [{ accountId: allocated.accounts[0].id, amount: 3_000 }, { accountId: allocated.accounts[1].id, amount: 1_000 }],
+    makeId: (index) => `allocation-entry-${index}`,
+  }));
+  const allocationSave = await call('/api/workspace', { method: 'PUT', body: { revision, workspace: allocated } });
+  assert.equal(allocationSave.status, 200, 'a balanced split allocation saves atomically');
+  const allocatedRevision = (await allocationSave.json()).revision;
+  const allocatedBack = await (await call('/api/workspace')).json();
+  assert.equal(allocatedBack.workspace.transactions.filter((row) => row.cashAllocation?.id === 'allocation-1').length, 3, 'allocation entries persist after reload');
+
+  const overAllocated = structuredClone(allocated);
+  overAllocated.transactions.find((item) => item.cashAllocation?.id === 'allocation-1' && item.cashAllocation.role === 'source').amount += 2_000;
+  overAllocated.transactions.find((item) => item.cashAllocation?.id === 'allocation-1' && item.cashAllocation.role === 'destination').amount += 2_000;
+  assert.equal((await call('/api/workspace', { method: 'PUT', body: { revision: allocatedRevision, workspace: overAllocated } })).status, 400, 'allocation cannot exceed unassigned cash on its effective date');
+
+  const broken = await call('/api/workspace', { method: 'PUT', body: { revision: allocatedRevision, workspace: { ...demo, version: 2 } } });
   assert.equal(broken.status, 400, 'an invalid workspace is rejected');
   const falseMarker = structuredClone(demo);
   falseMarker.transactions[0].balanceAdjustment = false;
-  assert.equal((await call('/api/workspace', { method: 'PUT', body: { revision, workspace: falseMarker } })).status, 400, 'a false adjustment marker is rejected');
+  assert.equal((await call('/api/workspace', { method: 'PUT', body: { revision: allocatedRevision, workspace: falseMarker } })).status, 400, 'a false adjustment marker is rejected');
 });

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.6.0 (2026-12-01)
+
+- Unassigned cash can be split across multiple existing bank, e-wallet, or cash sources with a live total and remainder preview.
+- Allocations save as balanced internal ledger groups, preserve operational reporting and original transactions, and can be reversed as one traceable operation.
+- Self-hosters can run Codex financial planning through a signed-in Codex CLI using the same ephemeral, read-only Luna pattern as TableTap; Docker deployments use a credential-isolated host Unix-socket bridge.
+
 ## 1.5.0 (2026-11-23)
 
 - Overview now calls the total **Account balance**, shows balanced category cards at tablet widths, and adds a review-before-apply AI financial-plan panel.

@@ -4,11 +4,12 @@
  * in dist/server/index.js, and listens on FOLIO_HOST (127.0.0.1 unless set). The client IP comes only from
  * the X-Folio-Client-IP header set by the reverse proxy.
  */
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { openDatabase } from './database.mjs';
 import { bind } from './sqlite.mjs';
+import { runCodex } from './codex-provider.mjs';
 import worker from '../dist/server/index.js';
 
 process.umask(0o077);
@@ -21,8 +22,21 @@ const port = Number(process.env.PORT || '4173');
 // Loopback by default. The Docker image sets 0.0.0.0 inside the container and publishes the port on the host's 127.0.0.1 only.
 const host = process.env.FOLIO_HOST || '127.0.0.1';
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('PORT must be between 1 and 65535.');
+const codexCli = process.env.FOLIO_CODEX_PROVIDER === 'cli';
+const codexSocket = process.env.FOLIO_CODEX_SOCKET;
+function runCodexBridge(prompt) {
+ return new Promise((resolve,reject)=>{
+  const body=JSON.stringify({prompt});
+  const request=httpRequest({socketPath:codexSocket,path:'/advice',method:'POST',headers:{'content-type':'application/json','content-length':Buffer.byteLength(body)}},response=>{
+   let result='';response.setEncoding('utf8');response.on('data',chunk=>{result+=chunk;if(result.length>1_000_000)request.destroy(Error('Codex bridge response is too large.'));});
+   response.on('end',()=>response.statusCode===200?resolve(result):reject(Error('Codex bridge failed.')));
+  });
+  request.setTimeout(125000,()=>request.destroy(Error('Codex bridge timed out.')));request.once('error',reject);request.end(body);
+ });
+}
 const db = openDatabase();
 const env = { DB: bind(db), FOLIO_ORIGIN: site.origin,
+ FOLIO_CODEX_RUN: codexCli?runCodex:(codexSocket?runCodexBridge:undefined),
  FOLIO_OPENAI_API_KEY: process.env.FOLIO_OPENAI_API_KEY,
  FOLIO_CODEX_MODEL: process.env.FOLIO_CODEX_MODEL,
  FOLIO_ANTHROPIC_API_KEY: process.env.FOLIO_ANTHROPIC_API_KEY,

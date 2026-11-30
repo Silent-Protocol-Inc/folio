@@ -249,8 +249,9 @@ const adviceRules='Return JSON only: {"summary":string,"actions":[{"type":"budge
 async function providerAdvice(provider,snapshot,env){
  const prompt=adviceRules+' Financial snapshot (aggregate only): '+JSON.stringify(snapshot);
  if(provider==='codex'){
+  if(typeof env.FOLIO_CODEX_RUN==='function')return env.FOLIO_CODEX_RUN(prompt);
   if(!env.FOLIO_OPENAI_API_KEY)return null;
-  const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+env.FOLIO_OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:env.FOLIO_CODEX_MODEL||'gpt-6-luna',store:false,input:prompt})});
+  const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+env.FOLIO_OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:env.FOLIO_CODEX_MODEL||'gpt-5.6-luna',store:false,input:prompt})});
   if(!response.ok)throw Error('Codex advice is temporarily unavailable.');
   const body=await response.json();
   return body.output_text??body.output?.flatMap(item=>item.content??[]).map(item=>item.text??'').join('');

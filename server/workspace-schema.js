@@ -2,6 +2,8 @@
  * Server-side shape check for a workspace before it is stored (PUT /api/workspace). The browser runs a
  * stricter check on imported backups (validBackup in public/app.js). Format: docs/ARCHITECTURE.md#data-model.
  */
+import { validAllocationLedger } from '../public/balance.js';
+
 const currency=/^[A-Z]{3}$/;
 const date=/^\d{4}-\d{2}-\d{2}$/;
 const text=value=>typeof value==='string'&&value.length<=2000;
@@ -38,9 +40,11 @@ export function admissibleWorkspace(state){
    (!row.categoryId||categoryIds.has(row.categoryId))&&(!row.groupId||(groupById.has(row.groupId)&&groupById.get(row.groupId)===row.categoryId)))&&accountIds.size===accounts.length&&
   list(state.transactions,row=>general(row)&&dated(row.date)&&['income','expense'].includes(row.type)&&text(row.account)&&text(row.category)&&
    optionalId(row.accountId)&&(row.accountId===undefined||accountIds.has(row.accountId))&&
-   (row.balanceAdjustment===undefined||(row.balanceAdjustment===true&&row.category==='Balance adjustment')))&&
+   (row.balanceAdjustment===undefined||(row.balanceAdjustment===true&&row.category==='Balance adjustment'))&&
+   (row.cashAllocation===undefined||(row.cashAllocation&&typeof row.cashAllocation==='object')))&&
   list(state.debts,row=>general(row)&&text(row.source)&&['owe','owed'].includes(row.direction)&&(!row.due||dated(row.due))&&Number.isInteger(row.lead)&&list(row.payments,moneyPoint))&&
   list(state.subscriptions,row=>general(row)&&dated(row.due)&&['monthly','weekly','yearly'].includes(row.cycle)&&['active','paused'].includes(row.status)&&Number.isInteger(row.lead))&&
   list(state.goals,row=>general(row)&&(!row.due||dated(row.due))&&list(row.contributions,moneyPoint))&&
-  list(state.budgets,row=>general(row)&&text(row.category))&&list(state.investments,row=>holding(row,categoryIds,groupById));
+  list(state.budgets,row=>general(row)&&text(row.category))&&list(state.investments,row=>holding(row,categoryIds,groupById))&&
+  validAllocationLedger(state.transactions,accounts);
 }

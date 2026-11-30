@@ -1,0 +1,31 @@
+import { createServer } from 'node:http';
+import { chmod, lstat, unlink } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
+import { runCodex } from './codex-provider.mjs';
+
+process.umask(0o077);
+const socket=process.env.FOLIO_CODEX_SOCKET;
+if(!socket||!isAbsolute(socket))throw Error('FOLIO_CODEX_SOCKET must be an absolute Unix socket path.');
+try {
+ const current=await lstat(socket);
+ if(!current.isSocket())throw Error('FOLIO_CODEX_SOCKET already exists and is not a socket.');
+ await unlink(socket);
+} catch(error) {if(error.code!=='ENOENT')throw error;}
+
+const server=createServer(async(request,response)=>{
+ if(request.method!=='POST'||request.url!=='/advice'){response.writeHead(404).end();return;}
+ let body='', oversized=false;
+ request.setEncoding('utf8');
+ request.on('data',chunk=>{body+=chunk;if(body.length>1_000_000){oversized=true;request.destroy();}});
+ request.on('end',async()=>{
+  if(oversized)return;
+  try {
+   const parsed=JSON.parse(body);
+   if(typeof parsed.prompt!=='string'||!parsed.prompt||parsed.prompt.length>200_000)throw Error('Invalid prompt.');
+   const result=await runCodex(parsed.prompt);
+   response.writeHead(200,{'content-type':'application/json','content-length':Buffer.byteLength(result)}).end(result);
+  } catch(error) {console.error('Folio Codex bridge request failed:',error.name);response.writeHead(502).end();}
+ });
+});
+server.listen(socket,async()=>{await chmod(socket,0o600);console.log('Folio Codex bridge listening on '+socket);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close(async()=>{await unlink(socket).catch(()=>{});process.exit();}));

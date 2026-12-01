@@ -6,6 +6,7 @@
 import {startAuthentication,startRegistration,browserSupportsWebAuthn} from '@simplewebauthn/browser';
 import * as balance from './balance.js';
 import * as assets from './assets.js';
+import * as backup from './backup.js';
 
 const byId=id=>document.getElementById(id);
 const login=byId('login-form');
@@ -63,7 +64,7 @@ async function enter(session){
  if(!user){show('login');return;}
  if(user.mustChange){byId('change-email').value=user.email;show('change');return;}
  const saved=await api('workspace');
- window.Folio={...saved,user,api,openSecurity,balance,assets};
+ window.Folio={...saved,user,api,openSecurity,balance,assets,backup};
  await loadScript('/investments.js');
  await loadScript('/app.js');
  const name=shortenEmail(user.email);

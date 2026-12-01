@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.7.0 (2026-12-01)
+
+- Full workspace exports now use a versioned portable envelope containing every financial record and workspace setting; existing raw JSON backups remain importable.
+- Configuration-only exports carry reporting currency, categories, subcategories, and money sources without balances or financial records, and merge safely into an existing workspace.
+- Backup files never include passwords, passkeys, sessions, server environment variables, or AI provider credentials.
+
 ## 1.6.0 (2026-12-01)
 
 - Unassigned cash can be split across multiple existing bank, e-wallet, or cash sources with a live total and remainder preview.

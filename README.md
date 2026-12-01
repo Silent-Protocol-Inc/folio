@@ -33,7 +33,7 @@
 - **Multi-currency:** 29 currencies and a converter with dated reference rates or your own rate.
 - **Private by design:** mask dashboard totals, sign in with a discoverable passkey without typing an email, and keep one private workspace in one SQLite file with no third-party analytics.
 - **Works on your phone:** add it to the home screen on iPhone or Android and it opens full screen.
-- **Backups:** JSON export and import per account, plus a script for checked daily database backups.
+- **Portable backups:** versioned JSON exports for a complete workspace or reusable configuration, plus a script for checked daily database backups.
 
 ## Quick start
 
@@ -168,7 +168,9 @@ For Docker, keep the Codex login on the host: create the socket directory with m
 
 ## Backups and upgrades
 
-- **Per account:** **Settings → Export backup** saves a JSON file; **Import backup** restores it into any Folio account and replaces that account's workspace. Passwords, sessions and passkeys are not part of it.
+- **Full workspace:** **Settings → Export full backup** saves every financial record and workspace setting in a versioned JSON file. **Import file** restores it into any Folio account and replaces that account's workspace. Older raw Folio workspace exports remain supported.
+- **Configuration only:** **Export configuration** saves reporting currency, categories, subcategories and money sources without transactions, balances, debts, subscriptions, goals, budgets or investments. Importing it merges those settings into the current workspace without changing financial records.
+- Passwords, passkeys, sessions, server environment variables and AI credentials are never included in browser exports.
 - **Whole instance:** `deploy/backup.sh` makes a checked online backup of the SQLite file and keeps the newest 30 (needs `sqlite3` on the host):
 
   ```sh

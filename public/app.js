@@ -833,7 +833,7 @@ function settings() {
  '<section class="settings-block"><div class="panel-title"><div><h3>Balance structure</h3><p class="form-note">Create optional categories and subcategories for banks, wallets, brokers, and exchanges.</p></div></div>'+unassignedRow+structureRows+(state.assetCategories.length?'':empty('No custom categories yet. Existing records use automatic categories.'))+'<div class="cluster">'+button('asset-category-add','Add category','plus')+button('asset-group-add','Add subcategory')+'</div></section>'+
  '<section class="settings-block"><div class="panel-title"><div><h3>Money sources</h3><p class="form-note">Bank, e-wallet, and cash balances come from their linked transactions.</p></div>'+button('account-add','Add source','plus')+'</div>'+sourceRows+(state.accounts.length?'':empty('No money sources yet. Legacy cash remains included in your total.'))+'<div class="cluster">'+button('balance-adjustment',state.transactions.length?'Adjust a balance':'Set opening balance','wallet')+'</div></section>'+
  (allocationHistory?'<section class="settings-block"><h3>Cash allocation history</h3><p class="form-note">Internal movements stay outside income, spending, budgets, and cash flow.</p>'+allocationHistory+'</section>':'')+
- '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Your records are saved to this Folio account. Export a backup any time.</p><div class="cluster">'+button('backup','Export backup','download')+button('restore','Import backup')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div></section>'+
+ '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Full backups include every financial record and workspace setting. Configuration exports include reporting currency, categories, subcategories, and money sources without balances or records.</p><div class="cluster">'+button('backup','Export full backup','download')+button('backup-configuration','Export configuration','download')+button('restore','Import file')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div><small>Passwords, passkeys, sessions, and server AI credentials are never exported.</small></section>'+
  '<section class="settings-block"><h3>Account</h3><p class="form-note">Manage your password, passkeys, and sign-in session.</p>'+button('security','Security','settings')+'</section>');
  const form=$('#settings-currency',modal);
  form.elements.currency.addEventListener('change',event=>{form.elements.manual.value=event.target.value===state.currency&&state.currency!=='IDR'?state.reportRate:'';});
@@ -884,13 +884,21 @@ async function importBackup(event) {
  if(!file)return;
  try {
   if(file.size>8*1024*1024)throw Error('File too large');
-  const next=JSON.parse(await file.text());
+  const parsed=window.Folio.backup.unpackBackup(JSON.parse(await file.text()));
+  if(!parsed)throw Error('Invalid backup');
+  if(parsed.kind==='configuration'){
+   const next=window.Folio.backup.applyConfiguration(state,parsed.configuration);
+   if(!validBackup(next))throw Error('Invalid configuration');
+   confirmAction('Import this configuration?','Currency, categories, subcategories, and money sources from '+file.name+' will be merged into this workspace. Financial records and balances stay unchanged.','Import configuration',()=>save(next,'Configuration imported.',true));
+   return;
+  }
+  const next=parsed.workspace;
   if(!validBackup(next))throw Error('Invalid backup');
   next.accounts??=[];
   next.assetCategories??=[];
   next.assetGroups??=[];
   next.investments??=[];
-  confirmAction('Restore this backup?','This replaces your current workspace with the records in '+file.name+'.','Restore backup',()=>save(next,'Backup restored.',true));
+  confirmAction('Restore this full backup?','This replaces your current workspace with every record and setting in '+file.name+'.','Restore full backup',()=>save(next,'Full backup restored.',true));
  } catch {feedback('This file is not a valid Folio backup.');}
 }
 function legacyWorkspace() {
@@ -998,7 +1006,8 @@ document.addEventListener('click',event=>{
   case 'delete':removeRecord(kind,id);break;
   case 'legacy-import':importLegacy();break;
   case 'security':void window.Folio.openSecurity();break;
-  case 'backup':download('folio-backup-'+today()+'.json',JSON.stringify(state,null,2),'application/json');toast('Backup downloaded.');break;
+  case 'backup':download('folio-full-backup-'+today()+'.json',JSON.stringify(window.Folio.backup.createFullBackup(state),null,2),'application/json');toast('Full backup downloaded.');break;
+  case 'backup-configuration':download('folio-configuration-'+today()+'.json',JSON.stringify(window.Folio.backup.createConfigurationBackup(state),null,2),'application/json');toast('Configuration downloaded.');break;
   case 'restore':$('#import-file').click();break;
   case 'manual':{
    const group=$('#manual-rate');

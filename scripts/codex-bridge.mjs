@@ -23,7 +23,8 @@ const server=createServer(async(request,response)=>{
    const parsed=JSON.parse(body);
    if(typeof parsed.prompt!=='string'||!parsed.prompt||parsed.prompt.length>1_100_000||!['advice','assistant','tax','agent','claude-agent'].includes(parsed.mode??'advice'))throw Error('Invalid prompt.');
    if(parsed.mode==='tax'&&!(Array.isArray(parsed.files)&&parsed.files.length===1))throw Error('Invalid files.');
-   const result=parsed.mode==='claude-agent'?await runClaude(parsed.prompt):await runCodex(parsed.prompt,parsed.mode??'advice',parsed.files);
+   if(parsed.files!==undefined&&!(Array.isArray(parsed.files)&&parsed.files.length<=3&&['tax','agent','claude-agent'].includes(parsed.mode)))throw Error('Invalid files.');
+   const result=parsed.mode==='claude-agent'?await runClaude(parsed.prompt,parsed.files):await runCodex(parsed.prompt,parsed.mode??'advice',parsed.files);
    response.writeHead(200,{'content-type':'application/json','content-length':Buffer.byteLength(result)}).end(result);
   } catch(error) {console.error('Folio Codex bridge request failed:',error.name);response.writeHead(502).end();}
  });

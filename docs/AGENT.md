@@ -35,3 +35,16 @@ never stored. See and delete them from the drawer (bookmark icon) or say "forget
 Chats and messages are stored per account in `folio_chats` and `folio_chat_messages`
 (`drizzle/0003_folio_chats.sql`). An undo snapshot of the previous workspace is kept in the message row and
 is never sent to the browser. Deleting the account deletes its chats and memory.
+
+## Proactive by default, web search, attachments (2026-12-04)
+
+- A transaction on an account that does not exist creates that account (type guessed: cash, e-money or bank) and the
+  change list shows it. The same rule, in the prompt, covers subscriptions, debts, goals, budgets and investments:
+  create what the user refers to, then act on it, and name every assumption in the reply.
+- Common field-name drift from the model (`name`, `nextDueDate`, `label`, `total`) is mapped before records are saved.
+- Turns without attachments may search the web (Codex `web_search="live"`, Claude `WebSearch`/`WebFetch`).
+- Up to 3 photos or PDFs per message (8 MB each; photos are downscaled to 2000 px JPEG in the browser). Only file names
+  are stored. A turn with attachments never browses, so text inside a document cannot leak data through a search.
+- The Claude CLI runs isolated from the host owner's Claude Code setup: `--setting-sources ''`,
+  `--disable-slash-commands`, `--strict-mcp-config`, its own `--system-prompt`, cwd in a temp directory.
+- Not offered on purpose: shell, host files, connectors (mail, drive) and image generation.

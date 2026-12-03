@@ -8,7 +8,7 @@ const F=window.Folio, A=()=>window.FolioApp;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-const ICON={menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+const ICON={clip:'<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  compose:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',search:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  mem:'<path d="M7 4h10v17l-5-3.5L7 21z"/>',
@@ -121,8 +121,9 @@ function greeting(){
  return part+(name?', '+name:'');
 }
 const changeText=c=>({add:'Added',update:'Updated',append:'Recorded',delete:'Delete',settings:'Updated settings'}[c.op]||c.op)+(c.label?' '+c.label:'')+(c.collection?' · '+c.collection.replace(/s$/,'').replace(/([A-Z])/g,' $1').toLowerCase():'');
+const attachHtml=m=>{const t=m.thumbs||(m.meta?.attachments||[]).map(name=>({name,url:''}));return t.length?`<div class="msg-files">${t.map(f=>f.url?`<img src="${f.url}" alt="${esc(f.name)}">`:`<span class="file-chip">${svg('clip')}${esc(f.name)}</span>`).join('')}</div>`:'';};
 function messageHtml(m,i){
- if(m.role==='user')return `<li class="msg user"><p>${esc(m.text)}</p>${m.failed?`<button type="button" class="msg-retry" data-act="retry" data-i="${i}">Not sent · Try again</button>`:messages[i+1]?.role==='assistant'&&i===lastUser()?'<small class="msg-seen">Seen</small>':''}</li>`;
+ if(m.role==='user')return `<li class="msg user">${attachHtml(m)}${m.text?`<p>${esc(m.text)}</p>`:''}${m.failed?`<button type="button" class="msg-retry" data-act="retry" data-i="${i}">Not sent · Try again</button>`:messages[i+1]?.role==='assistant'&&i===lastUser()?'<small class="msg-seen">Seen</small>':''}</li>`;
  const meta=m.meta||{}, page=meta.page&&A().pages.find(p=>p[0]===meta.page);
  const changes=meta.changes?.length?`<ul class="msg-changes">${meta.changes.map(c=>`<li>${esc(changeText(c))}</li>`).join('')}</ul>`:'';
  const status={applied:`<span class="msg-state ok">${A().icon('check')}Done</span><button type="button" class="msg-btn" data-act="undo" data-id="${m.id}">Undo</button>`,
@@ -141,10 +142,11 @@ function render(){
    <span class="stack-ico">${A().icon(c.icon)}</span><span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></button>`).join('')}</div>
   <p class="stack-hint" aria-live="polite">${cardAt%cards.length+1} of ${cards.length} · swipe for more</p></section>`
  :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map(messageHtml).join('')}${sending?'<li class="msg bot typing" aria-label="Folio is thinking"><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></li>':''}</ol>`}
- <form class="composer" data-act="send-form"><button type="button" class="round soft" data-act="quick" aria-label="Quick actions" aria-expanded="false">${svg('plus')}</button>
+ ${attached.length?`<div class="tray">${attached.map((f,i)=>`<span class="tray-item">${f.url?`<img src="${f.url}" alt="">`:svg('clip')}<small>${esc(f.name)}</small><button type="button" data-act="unattach" data-i="${i}" aria-label="Remove ${esc(f.name)}">${svg('x')}</button></span>`).join('')}</div>`:''}
+ <form class="composer" data-act="send-form"><input type="file" id="attach" accept="image/*,application/pdf" multiple hidden><button type="button" class="round soft" data-act="quick" aria-label="Quick actions" aria-expanded="false">${svg('plus')}</button>
   <label class="sr-only" for="ask">Message Folio</label><textarea id="ask" rows="1" placeholder="Message ${esc(persona().name)}" enterkeyhint="send" autocomplete="off">${esc(draft)}</textarea>
-  <button type="${draft.trim()?'submit':'button'}" class="round ${draft.trim()?'solid':'soft'}" data-act="${draft.trim()?'send':'mic'}" aria-label="${draft.trim()?'Send':'Speak'}"${!draft.trim()&&!speech()?' hidden':''}${listening?' aria-pressed="true"':''}>${svg(draft.trim()?'send':'mic')}</button></form>
- <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" hidden>${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>`;
+  <button type="${draft.trim()||attached.length?'submit':'button'}" class="round ${draft.trim()||attached.length?'solid':'soft'}" data-act="${draft.trim()||attached.length?'send':'mic'}" aria-label="${draft.trim()||attached.length?'Send':'Speak'}"${!draft.trim()&&!attached.length&&!speech()?' hidden':''}${listening?' aria-pressed="true"':''}>${svg(draft.trim()||attached.length?'send':'mic')}</button></form>
+ <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" hidden><button type="button" class="quick-item" data-act="pick-file">Photo or file</button>${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>`;
  bindStack();sizeInput();
  if(!empty)requestAnimationFrame(()=>scrollTo({top:document.body.scrollHeight,behavior:reduced()?'auto':'smooth'}));
 }
@@ -178,13 +180,31 @@ async function post(body){
   catch(e){if(e.status||attempt>=2)throw e;await new Promise(r=>setTimeout(r,1200*(attempt+1)));}
  }
 }
+let attached=[];
+// Phone photos are downscaled to 2000 px JPEG before upload (a 12 MP shot drops from ~4 MB to ~400 KB); PDFs go as they are.
+async function prepare(file){
+ if(file.type==='application/pdf'){if(file.size>8e6)throw Error('PDF is over 8 MB.');return {name:file.name,mime:file.type,base64:await b64(file),url:''};}
+ if(!file.type.startsWith('image/'))throw Error('Attach a photo or a PDF.');
+ try{
+  const bmp=await createImageBitmap(file),k=Math.min(1,2000/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');
+  c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+  const base64=await b64(blob);return {name:file.name.replace(/\.\w+$/,'')+'.jpg',mime:'image/jpeg',base64,url:'data:image/jpeg;base64,'+base64};
+ }catch{if(file.size>8e6)throw Error('Photo is over 8 MB.');return {name:file.name,mime:file.type,base64:await b64(file),url:''};}
+}
+const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob);});
+async function attach(list){
+ for(const f of [...list].slice(0,3-attached.length)){try{attached.push(await prepare(f));}catch(e){A().toast(e.message);}}
+ render();root.querySelector('#ask')?.focus({preventScroll:true});
+}
 async function send(text,retry){
- text=text.trim();if(!text||sending)return;
- const mine=retry??{role:'user',text,clientId:cid()};
+ text=text.trim();if((!text&&!attached.length&&!retry)||sending)return;
+ const mine=retry??{role:'user',text,clientId:cid(),files:attached.map(({name,mime,base64})=>({name,mime,base64})),thumbs:attached.map(f=>({name:f.name,url:f.url}))};
+ if(!retry)attached=[];
  if(retry)retry.failed=false;else messages.push(mine);
  draft='';sending=true;render();
  try{
-  const r=await post({message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id,clientId:mine.clientId});
+  const r=await post({message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id,clientId:mine.clientId,...(mine.files?.length?{files:mine.files}:{})});
   chatId=r.chatId;
   if(r.workspace)A().apply(r.workspace,r.revision);
   messages.push(r.message??{role:'assistant',text:r.reply,meta:{status:'error'}});
@@ -226,6 +246,8 @@ function onClick(e){
  if(a==='forget')return F.api('agent/memory/'+b.dataset.id,{},'DELETE').then(showMemory).catch(e=>A().toast(e.message));
  if(a==='suggest'){if(b.dataset.dragged)return;return send(b.dataset.ask);}
  if(a==='mic')return listen();
+ if(a==='pick-file'){root.querySelector('#quick').hidden=true;return root.querySelector('#attach').click();}
+ if(a==='unattach'){attached.splice(Number(b.dataset.i),1);return render();}
  if(a==='retry'){const m=messages[Number(b.dataset.i)];return send(m.text,m);}
  if(a==='more'){b.previousElementSibling.classList.remove('clamp');b.remove();return;}
  if(a==='persona'){const m=root.querySelector('#persona-menu');m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden));if(!m.hidden)m.querySelector('[aria-checked=true]')?.focus();return;}
@@ -246,6 +268,8 @@ window.FolioHome={
   el.addEventListener('click',onClick);
   el.addEventListener('submit',e=>{e.preventDefault();send(root.querySelector('#ask').value);});
   el.addEventListener('input',e=>{if(e.target.id!=='ask')return;const had=!!draft.trim();draft=e.target.value;sizeInput();if(had!==!!draft.trim()){const pos=e.target.selectionStart;render();const t=root.querySelector('#ask');t.focus();t.setSelectionRange(pos,pos);}});
+  el.addEventListener('change',e=>{if(e.target.id==='attach'&&e.target.files?.length){attach(e.target.files);e.target.value='';}});
+  el.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])];if(f.length){e.preventDefault();attach(f);}});
   el.addEventListener('keydown',e=>{if(e.target.id==='ask'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(e.target.value);}if(e.key==='Escape'){const q=root.querySelector('#quick');if(q&&!q.hidden){q.hidden=true;root.querySelector('[data-act=quick]')?.focus();}}});
   render();
  },

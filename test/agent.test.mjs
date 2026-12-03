@@ -101,3 +101,19 @@ test('api: a retried send with the same clientId is answered from storage, not a
  assert.equal(ws.transactions.filter(t => t.title === 'Salary').length, 1);
  revision = again.revision;
 });
+
+test('a transaction on an account that does not exist creates that account', () => {
+ const r = applyOps(base(), [{ op: 'add', collection: 'transactions', record: { type: 'income', title: 'Salary', amount: 10125938, account: 'BCA' } }, { op: 'add', collection: 'transactions', record: { type: 'expense', title: 'Rokok', amount: 55000, account: 'bca' } }], '2026-12-04');
+ assert.ok(admissibleWorkspace(r.next));
+ assert.deepEqual(r.next.accounts.map(a => a.name), ['MyBCA', 'Cash'], 'loose match still finds MyBCA');
+ const n = applyOps(base(), [{ op: 'add', collection: 'transactions', record: { type: 'expense', title: 'Kopi', amount: 20000, account: 'GoPay' } }], '2026-12-04');
+ const gp = n.next.accounts.find(a => a.name === 'GoPay');
+ assert.equal(gp.type, 'emoney'); assert.equal(n.next.transactions.at(-1).accountId, gp.id); assert.ok(admissibleWorkspace(n.next));
+ assert.equal(n.changes[0].collection, 'accounts');
+});
+
+test('common field-name drift is mapped (name -> title, nextDueDate -> due)', () => {
+ const r = applyOps(base(), [{ op: 'add', collection: 'subscriptions', record: { name: 'Netflix', amount: 65000, nextDueDate: '2027-01-04' } }], '2026-12-04');
+ const s = r.next.subscriptions.at(-1);
+ assert.equal(s.title, 'Netflix'); assert.equal(s.due, '2027-01-04'); assert.equal(s.name, undefined); assert.ok(admissibleWorkspace(r.next));
+});

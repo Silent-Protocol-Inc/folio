@@ -335,3 +335,13 @@ dialog::backdrop{background:var(--overlay);backdrop-filter:blur(6px)}
 .persona-chip svg.fio{width:58px;height:58px;stroke:none}.home-top{padding-top:10px}
 @media(min-width:781px){input,select,textarea{font-size:.92rem}.filters select{min-height:42px}}
 .composer textarea{text-align:left}
+/* chat attachments */
+.tray{display:flex;gap:8px;overflow-x:auto;padding:0 4px 8px;max-width:760px;width:100%;margin:0 auto}
+.tray-item{position:relative;display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--stroke2);border-radius:16px;padding:6px 34px 6px 6px;min-width:0;animation:sheet-in var(--spring-t) var(--spring) both}
+.tray-item img,.tray-item>svg{width:44px;height:44px;border-radius:11px;object-fit:cover;flex:none}.tray-item>svg{padding:11px;background:var(--panel)}
+.tray-item small{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text2)}
+.tray-item button{position:absolute;right:4px;top:50%;translate:0 -50%;width:28px;height:28px;border:0;border-radius:50%;background:var(--panel);display:grid;place-items:center;padding:0}
+.tray-item button svg{width:14px;height:14px}
+.msg-files{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.msg-files img{width:150px;height:150px;object-fit:cover;border-radius:20px;border:1px solid var(--stroke2)}
+.file-chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border-radius:999px;padding:8px 14px;font-size:.85rem}.file-chip svg{width:15px;height:15px}

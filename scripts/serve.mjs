@@ -36,7 +36,7 @@ function runCodexBridge(prompt,mode='advice',files) {
 }
 const db = openDatabase();
 const env = { DB: bind(db), FOLIO_ORIGIN: site.origin,
- FOLIO_CODEX_RUN: codexCli?((prompt,mode,files)=>mode==='claude-agent'?runClaude(prompt):runCodex(prompt,mode,files)):(codexSocket?runCodexBridge:undefined),
+ FOLIO_CODEX_RUN: codexCli?((prompt,mode,files)=>mode==='claude-agent'?runClaude(prompt,files):runCodex(prompt,mode,files)):(codexSocket?runCodexBridge:undefined),
  FOLIO_OPENAI_API_KEY: process.env.FOLIO_OPENAI_API_KEY,
  FOLIO_CODEX_MODEL: process.env.FOLIO_CODEX_MODEL,
  FOLIO_ANTHROPIC_API_KEY: process.env.FOLIO_ANTHROPIC_API_KEY,

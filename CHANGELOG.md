@@ -88,3 +88,9 @@ First open-source release.
 - Home-screen app: web app manifest, Apple touch icon and 192/512 px icons; responses carry Content-Length and icons are cacheable so iOS shows the real icon.
 - `deploy/backup.sh` for checked daily online backups.
 - Licensed under Apache-2.0.
+
+## 2026-12-04
+
+- Web Push reminders for bills and debts, home-screen badge, notification switch and Lock in the drawer.
+- 30-day sessions that renew when Folio opens.
+- Chat: streamed answers with live status, rich replies, glass header and + menu, proactive records, web search, attachments.

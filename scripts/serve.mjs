@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { openDatabase } from './database.mjs';
 import { bind } from './sqlite.mjs';
 import { runClaude, runCodex } from './codex-provider.mjs';
+import { sendNotification } from 'web-push';
 import worker from '../dist/server/index.js';
 
 process.umask(0o077);
@@ -41,7 +42,12 @@ const env = { DB: bind(db), FOLIO_ORIGIN: site.origin,
  FOLIO_CODEX_MODEL: process.env.FOLIO_CODEX_MODEL,
  FOLIO_ANTHROPIC_API_KEY: process.env.FOLIO_ANTHROPIC_API_KEY,
  FOLIO_CLAUDE_MODEL: process.env.FOLIO_CLAUDE_MODEL,
- FOLIO_TAX_KEY: process.env.FOLIO_TAX_KEY };
+ FOLIO_TAX_KEY: process.env.FOLIO_TAX_KEY,
+ FOLIO_VAPID_PUBLIC: process.env.FOLIO_VAPID_PUBLIC,
+ // Web Push lives here (Node crypto); the app only hands over a subscription and a payload. Returns the push service status.
+ FOLIO_PUSH_SEND: process.env.FOLIO_VAPID_PUBLIC && process.env.FOLIO_VAPID_PRIVATE ? (sub, payload) => sendNotification(sub, payload, {
+  vapidDetails: { subject: process.env.FOLIO_VAPID_SUBJECT || site.origin, publicKey: process.env.FOLIO_VAPID_PUBLIC, privateKey: process.env.FOLIO_VAPID_PRIVATE }, TTL: 6 * 3600, urgency: 'normal' })
+  .then(r => r.statusCode, e => e.statusCode || 0) : undefined };
 const server = createServer(async (req, res) => {
  try {
   if (!req.url?.startsWith('/') || req.url.startsWith('//')) {
@@ -81,6 +87,7 @@ const server = createServer(async (req, res) => {
  }
 });
 server.listen(port, host, () => console.log('Folio listening on ' + host + ':' + port));
+if (worker.scheduled && env.FOLIO_PUSH_SEND) { const tick = () => worker.scheduled(env).catch(() => {}); setTimeout(tick, 30e3).unref(); setInterval(tick, 15 * 60e3).unref(); }
 for (const signal of ['SIGINT','SIGTERM']) {
  process.once(signal, () => {
   server.close(() => db.close());

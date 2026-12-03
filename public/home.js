@@ -8,7 +8,7 @@ const F=window.Folio, A=()=>window.FolioApp;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-const ICON={down:'<path d="M12 5v14M6 13l6 6 6-6"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m20 16-5-5-9 8.5"/>',clip:'<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+const ICON={bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/>',belloff:'<path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>',lock:'<rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m20 16-5-5-9 8.5"/>',clip:'<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  compose:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',search:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  mem:'<path d="M7 4h10v17l-5-3.5L7 21z"/>',
@@ -68,7 +68,7 @@ function ensureDrawer(){
 function setDrawer(x){drawerX=x;const w=drawer.offsetWidth||320;drawer.style.transform=`translate3d(${x}px,0,0)`;scrim.style.opacity=String(Math.max(0,1+x/w));}
 function animateDrawer(to,v=0){anim?.stop();anim=spring(drawerX,to,v,setDrawer);return anim.done;}
 async function openDrawer(){
- ensureDrawer();renderDrawer();drawer.hidden=false;scrim.hidden=false;document.querySelector('.shell')?.setAttribute('inert','');
+ ensureDrawer();renderDrawer();pushState().then(on=>{if(on)renderDrawer();});drawer.hidden=false;scrim.hidden=false;document.querySelector('.shell')?.setAttribute('inert','');
  setDrawer(-drawer.offsetWidth);await new Promise(requestAnimationFrame);animateDrawer(0);
  drawer.querySelector('a,button')?.focus({preventScroll:true});
  loadChats();
@@ -79,6 +79,27 @@ async function closeDrawer(v=0){
  if(drawerX<=-w+1){drawer.hidden=true;scrim.hidden=true;}
  root?.querySelector('[data-act=menu]')?.focus({preventScroll:true});
 }
+// ---------- notifications (Web Push) and lock ----------
+// iOS offers push only to the home-screen app (Safari: Share, Add to Home Screen), and only after a tap.
+let pushOn=false;
+const swReady=()=>'serviceWorker' in navigator?navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready):Promise.reject(Error('nosw'));
+async function pushState(){try{const r=await swReady();pushOn=!!(await r.pushManager?.getSubscription())&&Notification.permission==='granted';}catch{pushOn=false;}return pushOn;}
+const key64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+async function togglePush(){
+ if(!('PushManager' in window)||!('Notification' in window))return A().toast(/iPhone|iPad/.test(navigator.userAgent)?'Open Folio from your Home Screen first (Safari: Share, then Add to Home Screen).':'This browser cannot show notifications.');
+ try{
+  const reg=await swReady(), sub=await reg.pushManager.getSubscription();
+  if(pushOn&&sub){await F.api('push',{endpoint:sub.endpoint},'DELETE').catch(()=>{});await sub.unsubscribe();pushOn=false;A().toast('Notifications off on this device.');}
+  else{
+   if(await Notification.requestPermission()!=='granted')return A().toast('Notifications are blocked. Allow them in Settings, Notifications, Folio.');
+   const {key}=await F.api('push/key');
+   const s=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key64(key)});
+   await F.api('push',s.toJSON());pushOn=true;await F.api('push/test',{});A().toast('Notifications on. A test is on its way.');
+  }
+ }catch(e){A().toast(e.message||'Notifications could not be changed.');}
+ renderDrawer();
+}
+async function lock(){try{await F.api('logout',{});}catch{}location.replace('/');}
 function renderDrawer(){
  const pages=A().pages.filter(p=>p[0]!=='home'), page=location.hash.slice(1)||'home';
  drawer.innerHTML=`<nav class="drawer-nav" aria-label="Pages"><a href="#home" class="drawer-link"${page==='home'?' aria-current="page"':''}><img src="mark.svg" alt="" width="26" height="26">Folio</a>
@@ -87,7 +108,9 @@ function renderDrawer(){
   <div class="drawer-foot"><button type="button" class="pill-new" data-act="new">${svg('compose')}New</button><div class="drawer-tools">
   <button type="button" class="round" data-act="theme" aria-label="Switch to ${theme.get()==='light'?'dark':'light'} mode">${svg(theme.get()==='light'?'moon':'sun')}</button>
   <button type="button" class="round" data-act="memory" aria-label="What Folio remembers">${svg('mem')}</button>
-  <button type="button" class="round" data-act="settings" aria-label="Settings">${svg('gear')}</button></div></div>`;
+  <button type="button" class="round" data-act="notify" aria-label="${pushOn?'Turn off notifications':'Turn on notifications'}" aria-pressed="${pushOn}">${svg(pushOn?'bell':'belloff')}</button>
+  <button type="button" class="round" data-act="settings" aria-label="Settings">${svg('gear')}</button>
+  <button type="button" class="round" data-act="lock" aria-label="Lock Folio">${svg('lock')}</button></div></div>`;
  drawerChats();
 }
 function drawerChats(){
@@ -101,6 +124,7 @@ async function loadChats(){try{chats=(await F.api('agent/chats')).chats;drawerCh
 function suggestions(){
  const s=A().state(), out=[], day=new Date().toISOString().slice(0,10), month=day.slice(0,7);
  const away=d=>Math.round((Date.parse(d)-Date.parse(day))/864e5);
+ if('PushManager' in window&&window.Notification?.permission==='default')out.push({icon:'bell',title:'Turn on reminders',text:'Fio pings you before bills and debts are due.',act:'notify',ask:''});
  const spent=c=>(s.transactions??[]).filter(t=>t.type==='expense'&&!t.balanceAdjustment&&t.date.startsWith(month)&&t.category===c).reduce((n,t)=>n+t.amount*(t.rate||1),0);
  for(const b of s.budgets??[]){const used=spent(b.category);if(used>b.amount*(b.rate||1)*.9)out.push({icon:'budget',title:b.title+' budget '+(used>b.amount*(b.rate||1)?'is over':'is almost gone'),text:'Ask Folio where it went and what to trim.',ask:'Why is my '+b.title+' budget '+(used>b.amount*(b.rate||1)?'over':'almost used up')+' this month?'});}
  for(const d of s.debts??[]){if(d.due&&away(d.due)>=0&&away(d.due)<=7)out.push({icon:'debt',title:d.title+' is due '+(away(d.due)?'in '+away(d.due)+' days':'today'),text:'Record a payment when it goes out.',ask:'I paid my '+d.title+' debt today'});}
@@ -157,7 +181,7 @@ function render(){
  const cards=suggestions(), empty=!messages.length;
  root.innerHTML=`<div class="home-top"><button type="button" class="round" data-act="menu" aria-label="Open menu">${svg('menu')}</button><button type="button" class="persona-chip" data-act="persona" aria-haspopup="true" aria-expanded="false" aria-label="Personality: ${esc(persona().name)}. Change">${MASCOT}<span class="persona-name">${esc(persona().name)}</span></button><button type="button" class="round" data-act="new" aria-label="New chat">${svg('compose')}</button></div>
  ${empty?`<section class="home-hello" aria-labelledby="hello-h"><img src="mark.svg" alt="" width="44" height="44" class="hello-mark"><h1 id="hello-h">${esc(greeting())}</h1><p class="hello-sub">${esc(persona().hello[new Date().getDate()%3])}</p>
-  <div class="stack" role="group" aria-roledescription="carousel" aria-label="Suggestions">${cards.map((c,i)=>`<button type="button" class="stack-card" data-act="suggest" data-ask="${esc(c.ask)}" data-n="${(i-cardAt+cards.length)%cards.length}" aria-hidden="${i===cardAt%cards.length?'false':'true'}" tabindex="${i===cardAt%cards.length?0:-1}">
+  <div class="stack" role="group" aria-roledescription="carousel" aria-label="Suggestions">${cards.map((c,i)=>`<button type="button" class="stack-card" data-act="${c.act||'suggest'}" data-ask="${esc(c.ask)}" data-n="${(i-cardAt+cards.length)%cards.length}" aria-hidden="${i===cardAt%cards.length?'false':'true'}" tabindex="${i===cardAt%cards.length?0:-1}">
    <span class="stack-ico">${A().icon(c.icon)}</span><span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></button>`).join('')}</div>
   <p class="stack-hint" aria-live="polite">${cardAt%cards.length+1} of ${cards.length} · swipe for more</p></section>`
  :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map((m,i)=>stamp(m,i)+messageHtml(m,i)).join('')}${sending?`<li class="msg bot typing" role="status"><div class="status-row"><span class="status">${statusHtml()}</span><span class="dots"><i></i><i></i><i></i></span></div></li>`:''}</ol>`}
@@ -295,6 +319,8 @@ function onClick(e){
  if(a==='theme'){theme.set(theme.get()==='light'?'dark':'light');return renderDrawer();}
  if(a==='settings'){closeDrawer();return A().settings();}
  if(a==='memory'){closeDrawer();return showMemory();}
+ if(a==='notify')return togglePush();
+ if(a==='lock')return lock();
  if(a==='forget')return F.api('agent/memory/'+b.dataset.id,{},'DELETE').then(showMemory).catch(e=>A().toast(e.message));
  if(a==='suggest'){if(b.dataset.dragged)return;return send(b.dataset.ask);}
  if(a==='mic')return listen();

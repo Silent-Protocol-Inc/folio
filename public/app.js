@@ -404,7 +404,10 @@ function render() {
  $('#navigation').innerHTML=group([pageMap.get('home')])+'<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
  $('#mobile-nav').innerHTML=mobile.map(item=>navLink(item,true)).join('')+button('more','More','more','side-link',mobile.some(item=>item[0]===page)?'':'aria-current="page"');
  $('#crumb').textContent=pageMap.get(page)[1];
- $('#bell-dot').hidden=!reminders().some(item=>daysAway(item.due)<=item.lead);
+ const due=reminders().filter(item=>daysAway(item.due)<=item.lead).length;
+ $('#bell-dot').hidden=!due;
+ // Home-screen badge mirrors what is due now (push sets it while Folio is closed).
+ try{due?navigator.setAppBadge?.(due):navigator.clearAppBadge?.();}catch{}
  $('#main').innerHTML='<div class="enter">'+content[page]()+'</div>';
  if(page==='currency')conversionResult();
  if(page==='tax')window.FolioTax?.mount($('#tax-root'));

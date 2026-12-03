@@ -94,6 +94,7 @@ export function applyOps(ws, ops, day) {
     const list = (next[o.collection] ??= []);
     const at = list.findIndex(r => r.id === o.id);
     if (o.op === 'add') {
+      o.record ??= o.data;
       if (!o.record || typeof o.record !== 'object') return { error: 'Invalid record.' };
       const rec = defaults(o.collection, Object.fromEntries(Object.entries(o.record).filter(([k]) => !SKIP.has(k))), next, day);
       rec.id = uid(); list.push(rec); changes.push({ op: 'add', collection: o.collection, id: rec.id, label: rec.title ?? rec.name ?? '' });
@@ -128,6 +129,7 @@ async function callCodex(env, prompt) {
   return body.output_text ?? body.output?.flatMap(i => i.content ?? []).map(i => i.text ?? '').join('');
 }
 async function callClaude(env, prompt) {
+  if (typeof env.FOLIO_CODEX_RUN === 'function' && env.FOLIO_CLAUDE_CLI !== 'off') { try { const r = await env.FOLIO_CODEX_RUN(prompt, 'claude-agent'); if (r) return r; } catch { /* fall through to the API key */ } }
   if (!env.FOLIO_ANTHROPIC_API_KEY) return null;
   const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.FOLIO_ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: env.FOLIO_CLAUDE_MODEL || 'claude-haiku-5-5', max_tokens: 1500, messages: [{ role: 'user', content: prompt + '\nReturn only the JSON object.' }] }) });

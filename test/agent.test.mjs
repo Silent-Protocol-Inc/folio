@@ -42,7 +42,7 @@ else if(user.includes('payday'))reply({reply:'noted',page:'',opsJson:JSON.string
 else if(user.includes('password'))reply({reply:'I cannot change passwords.',page:'',opsJson:'[]'});
 else process.exit(1);
 `); chmodSync(fake, 0o700);
-const env = { ...process.env, FOLIO_ORIGIN: origin, PORT: String(port), FOLIO_HOST: '127.0.0.1', FOLIO_DB_PATH: join(dir, 'f.sqlite'), FOLIO_CODEX_PROVIDER: 'cli', FOLIO_CODEX_BIN: fake, FOLIO_ANTHROPIC_API_KEY: '' };
+const env = { ...process.env, FOLIO_ORIGIN: origin, PORT: String(port), FOLIO_HOST: '127.0.0.1', FOLIO_DB_PATH: join(dir, 'f.sqlite'), FOLIO_CODEX_PROVIDER: 'cli', FOLIO_CODEX_BIN: fake, FOLIO_ANTHROPIC_API_KEY: '', FOLIO_CLAUDE_BIN: '/bin/false' };
 let server, cookie = '', revision = 0;
 const call = (path, { method = 'GET', body } = {}) => fetch(origin + path, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(method !== 'GET' ? { origin } : {}), cookie }, body: body ? JSON.stringify(body) : undefined });
 const keep = res => { const c = res.headers.getSetCookie().find(v => v.startsWith('__Host-folio_session=')); if (c) cookie = c.split(';')[0]; };

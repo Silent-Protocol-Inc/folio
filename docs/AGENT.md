@@ -9,7 +9,9 @@ The home page (`#home`) is a chat with Folio. Tell it what happened ("add salary
 - The server builds a compact view of the workspace (every record, the latest 80 transactions), the last 8 chat
   messages and the saved memory, and asks Codex (`FOLIO_CODEX_MODEL`, default `gpt-5.6-luna`, low reasoning).
   If Codex is not configured, fails or returns unusable JSON, it asks Claude (`FOLIO_CLAUDE_MODEL`, default
-  `claude-haiku-5-5`, needs `FOLIO_ANTHROPIC_API_KEY`).
+  `claude-haiku-5-5`): first the Claude Code CLI signed in on the bridge host (`FOLIO_CLAUDE_BIN`, no API key,
+  no tools, no session kept; the bridge unit needs write access to `~/.claude` and `~/.claude.json`), then
+  `FOLIO_ANTHROPIC_API_KEY` if set.
 - The model returns a reply and a list of operations (`add`, `update`, `append`, `delete`, `settings`,
   `remember`, `forget`). `server/agent.js` applies them to a copy, fills defaults, resolves account names and
   checks the result with `admissibleWorkspace()` before saving with the revision check.

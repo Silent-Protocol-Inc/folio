@@ -53,3 +53,21 @@ export async function runCodex(prompt, mode = 'advice', files) {
   return await readFile(output,'utf8');
  } finally {running=false;if(work)await rm(work,{recursive:true,force:true});}
 }
+
+/**
+ * Claude fallback through the Claude Code CLI signed in on this host (the owner's plan; no API key), the same way
+ * TableTap runs its Claude jobs: cheapest model, no tools, no session kept, answer forced to the agent schema.
+ */
+export async function runClaude(prompt) {
+ const bin=process.env.FOLIO_CLAUDE_BIN||join(process.env.HOME||'','.npm-global/bin/claude');
+ return await new Promise((resolve,reject)=>{
+  const child=spawn(bin,['-p','--model',process.env.FOLIO_CLAUDE_MODEL||'claude-haiku-5-5','--tools','','--no-session-persistence','--output-format','json','--json-schema',JSON.stringify(agentSchema)],{stdio:['pipe','pipe','ignore'],env:{...process.env,ECC_HOOKS_ENABLED:'false'}});
+  let out='';child.stdout.setEncoding('utf8');child.stdout.on('data',d=>{out+=d;if(out.length>1_000_000)child.kill('SIGKILL');});
+  const timer=setTimeout(()=>child.kill('SIGKILL'),120000);
+  child.once('error',reject);
+  child.once('exit',code=>{clearTimeout(timer);
+   try{const r=JSON.parse(out);if(code!==0||r.is_error)throw Error('Claude CLI failed.');resolve(JSON.stringify(r.structured_output??JSON.parse(r.result)));}catch(e){reject(e);}});
+  child.stdin.on('error',()=>{});
+  child.stdin.end('Use no tools. Answer as the Folio agent using only the supplied workspace data. '+prompt);
+ });
+}

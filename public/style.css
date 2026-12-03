@@ -345,3 +345,65 @@ dialog::backdrop{background:var(--overlay);backdrop-filter:blur(6px)}
 .msg-files{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .msg-files img{width:150px;height:150px;object-fit:cover;border-radius:20px;border:1px solid var(--stroke2)}
 .file-chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border-radius:999px;padding:8px 14px;font-size:.85rem}.file-chip svg{width:15px;height:15px}
+/* Tab bar sits in the home-indicator zone like native tab bars: icons ~ inset-18px above the bottom edge, not 10px + inset on top of it. */
+@media(max-width:780px){
+ .mobile-nav{padding:6px 18px max(6px,calc(env(safe-area-inset-bottom) - 18px))}
+ body.is-home .composer{bottom:calc(64px + max(6px,calc(env(safe-area-inset-bottom) - 18px)))}
+ main{padding-bottom:calc(76px + max(6px,calc(env(safe-area-inset-bottom) - 18px)))}
+ body.is-home main{padding-bottom:0}
+}
+html{min-height:100%;background:var(--bg)}
+/* ===== Chat v3: Dot-like behaviour in Folio's identity ===== */
+/* Header floats over the thread: content blurs and darkens progressively as it slides under the notch. */
+.home-top{position:sticky;top:0;z-index:5;margin:0 -16px;padding:max(10px,env(safe-area-inset-top)) 16px 34px;background:none;backdrop-filter:none}
+body.is-home main{padding-top:0}
+.home-top:before{content:"";position:absolute;inset:0 0 -10px;z-index:-1;pointer-events:none;
+ background:linear-gradient(var(--bg) 0,color-mix(in srgb,var(--bg) 82%,transparent) 45%,transparent);
+ -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+ -webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.home-top .round{background:color-mix(in srgb,var(--panel2) 62%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:1px solid color-mix(in srgb,var(--text) 10%,transparent);box-shadow:0 6px 20px #0005}
+.persona-name{background:color-mix(in srgb,var(--panel2) 70%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6)}
+.thread{padding-top:8px}
+/* day/time stamp */
+.stamp{list-style:none;text-align:center;font-size:.74rem;color:var(--faint);margin:14px 0 4px}
+/* rich answers */
+.bubble .md{display:grid;gap:10px;font-size:1.02rem;line-height:1.5}
+.bubble .md p,.bubble .md li{font-size:inherit;line-height:inherit}
+.bubble .md b{font-weight:700}.bubble .md h4{font-size:1rem;font-weight:700;margin-top:4px}
+.bubble .md ul{display:grid;gap:6px;padding-left:1.3em;margin:0}.bubble .md li::marker{color:var(--muted)}
+.bubble .md code{font-size:.9em;background:var(--panel);padding:1px 5px;border-radius:6px}
+.bubble .md a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.bubble .md.clamp{display:-webkit-box;-webkit-line-clamp:14;-webkit-box-orient:vertical;overflow:hidden;-webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
+.msg.bot .msg-body{gap:6px}
+.msg.bot.fresh .bubble{animation:bubble-in var(--spring-t) var(--spring) both;animation-delay:calc(var(--k) * 420ms)}
+.msg.user:last-of-type p{animation:bubble-in var(--spring-t) var(--spring) both}
+@keyframes bubble-in{from{opacity:0;transform:translateY(14px) scale(.96);transform-origin:left bottom}}
+/* live status row */
+.status-row{display:inline-flex;align-items:center;gap:10px;background:var(--bot);border-radius:22px;padding:10px 16px;min-height:44px}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:.88rem;color:var(--text2)}
+.status-ico{font-size:1rem}
+.status-text{animation:fade-in .3s ease both}
+@keyframes fade-in{from{opacity:0;transform:translateY(3px)}}
+/* jump to latest */
+.jump{position:sticky;bottom:calc(150px + max(6px,calc(env(safe-area-inset-bottom) - 18px)));margin:0 auto -44px;z-index:4;width:44px;height:44px;display:grid;place-items:center;background:color-mix(in srgb,var(--panel2) 70%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--stroke2);border-radius:50%;animation:sheet-in .35s var(--spring) both}
+.jump[hidden]{display:none}.jump svg{width:20px;height:20px}
+/* composer: grows into two rows (text above, controls below) once there is more than a short line */
+.composer.tall{flex-wrap:wrap;border-radius:26px;padding:10px 8px 8px}
+.composer.tall textarea{order:-1;flex-basis:100%;padding:6px 12px 4px}
+.composer.tall [data-act=quick]{margin-right:auto}
+.composer [data-act=send]{background:var(--brand);color:#fff;border-color:transparent}
+/* + menu: frosted glass sheet growing from the + button */
+.quick{left:16px;right:auto;width:min(300px,calc(100% - 32px));padding:8px;border-radius:28px;background:color-mix(in srgb,var(--panel2) 72%,transparent);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);border:1px solid color-mix(in srgb,var(--text) 10%,transparent);box-shadow:0 24px 60px #000a;transform-origin:left bottom;animation:menu-in .42s var(--spring) both;display:grid;gap:6px}
+.quick[hidden]{display:none}
+.quick-file{display:flex;align-items:center;gap:14px;width:100%;border:0;background:none;padding:8px;border-radius:20px;font-size:1.05rem;color:var(--text);text-align:left}
+.quick-file:active,.quick-file:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}
+.qf-ico{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--text) 9%,transparent)}.qf-ico svg{width:21px;height:21px}
+.quick-text{display:flex;flex-wrap:wrap;gap:6px;padding:8px 6px 4px;border-top:1px solid color-mix(in srgb,var(--text) 9%,transparent)}
+.quick-text .quick-item{border-radius:999px;font-size:.82rem;padding:7px 12px;min-height:34px}
+@keyframes menu-in{from{opacity:0;transform:scale(.6)}}
+@media(prefers-reduced-motion:reduce){.msg.bot.fresh .bubble,.msg.user:last-of-type p,.quick,.jump{animation:none}}
+.bubble .md ul{list-style:disc}
+.quick{position:fixed;z-index:8;left:max(16px,calc(50% - 380px))}
+body.is-home .quick{bottom:auto}
+.quick-file:focus-visible,.quick-item:focus-visible{outline:2px solid var(--brand);outline-offset:0}
+.quick{background:color-mix(in srgb,var(--panel2) 90%,transparent);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8)}

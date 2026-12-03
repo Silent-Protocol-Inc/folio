@@ -8,7 +8,7 @@ const F=window.Folio, A=()=>window.FolioApp;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-const ICON={clip:'<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+const ICON={down:'<path d="M12 5v14M6 13l6 6 6-6"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m20 16-5-5-9 8.5"/>',clip:'<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  compose:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',search:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  mem:'<path d="M7 4h10v17l-5-3.5L7 21z"/>',
@@ -122,6 +122,25 @@ function greeting(){
 }
 const changeText=c=>({add:'Added',update:'Updated',append:'Recorded',delete:'Delete',settings:'Updated settings'}[c.op]||c.op)+(c.label?' '+c.label:'')+(c.collection?' · '+c.collection.replace(/s$/,'').replace(/([A-Z])/g,' $1').toLowerCase():'');
 const attachHtml=m=>{const t=m.thumbs||(m.meta?.attachments||[]).map(name=>({name,url:''}));return t.length?`<div class="msg-files">${t.map(f=>f.url?`<img src="${f.url}" alt="${esc(f.name)}">`:`<span class="file-chip">${svg('clip')}${esc(f.name)}</span>`).join('')}</div>`:'';};
+// Small safe Markdown: escape first, then **bold**, `code`, [text](https://...), "- " lists, "# " headings, blank-line paragraphs.
+function md(text){
+ const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+ return text.trim().split(/\n{2,}/).map(block=>{
+  const lines=block.split('\n');
+  if(lines.every(l=>/^\s*([-*•]|\d+[.)])\s+/.test(l)))return `<ul>${lines.map(l=>`<li>${inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/,''))}</li>`).join('')}</ul>`;
+  if(/^#{1,4}\s/.test(lines[0]))return `<h4>${inline(lines[0].replace(/^#+\s*/,''))}</h4>${lines.length>1?`<p>${lines.slice(1).map(inline).join('<br>')}</p>`:''}`;
+  return `<p>${lines.map(inline).join('<br>')}</p>`;
+ }).join('');
+}
+// A long answer arrives as a short first bubble and the details below it, the way a person texts.
+const parts=t=>{const p=t.trim().split(/\n{2,}/);return p.length>1&&t.length>200&&p[0].length<=220?[p[0],p.slice(1).join('\n\n')]:[t];};
+const when=m=>m.at||(m.createdAt?(m.createdAt<1e12?m.createdAt*1000:m.createdAt):0);
+function stamp(m,i){
+ const t=when(m),prev=i?when(messages[i-1]):0;if(!t||(prev&&t-prev<30*60e3))return '';
+ const d=new Date(t),today=new Date(),y=new Date(Date.now()-864e5),hm=d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+ const day=d.toDateString()===today.toDateString()?'Today':d.toDateString()===y.toDateString()?'Yesterday':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+ return `<li class="stamp" aria-hidden="true">${day} ${hm}</li>`;
+}
 function messageHtml(m,i){
  if(m.role==='user')return `<li class="msg user">${attachHtml(m)}${m.text?`<p>${esc(m.text)}</p>`:''}${m.failed?`<button type="button" class="msg-retry" data-act="retry" data-i="${i}">Not sent · Try again</button>`:messages[i+1]?.role==='assistant'&&i===lastUser()?'<small class="msg-seen">Seen</small>':''}</li>`;
  const meta=m.meta||{}, page=meta.page&&A().pages.find(p=>p[0]===meta.page);
@@ -130,7 +149,7 @@ function messageHtml(m,i){
   pending:`<span class="msg-state warn">Needs your OK</span><button type="button" class="msg-btn danger" data-act="confirm" data-id="${m.id}">Delete</button><button type="button" class="msg-btn" data-act="cancel" data-id="${m.id}">Keep</button>`,
   undone:'<span class="msg-state">Undone</span>',cancelled:'<span class="msg-state">Kept, nothing deleted</span>',rejected:'',error:''}[meta.status]??'';
  const mem=meta.memory?.filter(x=>x.op==='remember').map(x=>`<li>${svg('mem')}Remembered: ${esc(x.label)}</li>`).join('');
- return `<li class="msg bot"><div class="msg-body"><div class="bubble"><p class="${m.text.length>520?'clamp':''}">${esc(m.text)}</p>${m.text.length>520?'<button type="button" class="show-more" data-act="more">Show more</button>':''}${changes}</div>${mem?`<ul class="msg-memory">${mem}</ul>`:''}
+ return `<li class="msg bot${m.fresh?' fresh':''}"><div class="msg-body">${parts(m.text).map((t,k,a)=>`<div class="bubble" style="--k:${k}"><div class="md${t.length>700&&!m.fresh?' clamp':''}">${md(t)}</div>${t.length>700&&!m.fresh?'<button type="button" class="show-more" data-act="more">Show more</button>':''}${k===a.length-1?changes:''}</div>`).join('')}${mem?`<ul class="msg-memory">${mem}</ul>`:''}
   ${status||page?`<div class="msg-actions">${status}${page?`<a class="msg-btn" href="#${page[0]}">Open ${esc(page[1])}</a>`:''}</div>`:''}${meta.provider?`<small class="msg-via">${esc(meta.provider)}</small>`:''}</div></li>`;
 }
 function render(){
@@ -141,17 +160,19 @@ function render(){
   <div class="stack" role="group" aria-roledescription="carousel" aria-label="Suggestions">${cards.map((c,i)=>`<button type="button" class="stack-card" data-act="suggest" data-ask="${esc(c.ask)}" data-n="${(i-cardAt+cards.length)%cards.length}" aria-hidden="${i===cardAt%cards.length?'false':'true'}" tabindex="${i===cardAt%cards.length?0:-1}">
    <span class="stack-ico">${A().icon(c.icon)}</span><span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></button>`).join('')}</div>
   <p class="stack-hint" aria-live="polite">${cardAt%cards.length+1} of ${cards.length} · swipe for more</p></section>`
- :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map(messageHtml).join('')}${sending?'<li class="msg bot typing" aria-label="Folio is thinking"><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></li>':''}</ol>`}
+ :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map((m,i)=>stamp(m,i)+messageHtml(m,i)).join('')}${sending?`<li class="msg bot typing" role="status"><div class="status-row"><span class="status">${statusHtml()}</span><span class="dots"><i></i><i></i><i></i></span></div></li>`:''}</ol>`}
  ${attached.length?`<div class="tray">${attached.map((f,i)=>`<span class="tray-item">${f.url?`<img src="${f.url}" alt="">`:svg('clip')}<small>${esc(f.name)}</small><button type="button" data-act="unattach" data-i="${i}" aria-label="Remove ${esc(f.name)}">${svg('x')}</button></span>`).join('')}</div>`:''}
- <form class="composer" data-act="send-form"><input type="file" id="attach" accept="image/*,application/pdf" multiple hidden><button type="button" class="round soft" data-act="quick" aria-label="Quick actions" aria-expanded="false">${svg('plus')}</button>
+ <button type="button" class="jump round" data-act="jump" aria-label="Jump to latest" hidden>${svg('down')}</button>
+ <form class="composer${draft.includes('\n')||draft.length>34||attached.length?' tall':''}" data-act="send-form"><input type="file" id="attach" accept="image/*,application/pdf" multiple hidden><input type="file" id="photos" accept="image/*" multiple hidden><input type="file" id="camera" accept="image/*" capture="environment" hidden><button type="button" class="round soft" data-act="quick" aria-label="Quick actions" aria-expanded="false">${svg('plus')}</button>
   <label class="sr-only" for="ask">Message Folio</label><textarea id="ask" rows="1" placeholder="Message ${esc(persona().name)}" enterkeyhint="enter" autocomplete="off">${esc(draft)}</textarea>
   <button type="${draft.trim()||attached.length?'submit':'button'}" class="round ${draft.trim()||attached.length?'solid':'soft'}" data-act="${draft.trim()||attached.length?'send':'mic'}" aria-label="${draft.trim()||attached.length?'Send':'Speak'}"${!draft.trim()&&!attached.length&&!speech()?' hidden':''}${listening?' aria-pressed="true"':''}>${svg(draft.trim()||attached.length?'send':'mic')}</button></form>
- <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" hidden><button type="button" class="quick-item" data-act="pick-file">Photo or file</button>${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>`;
+ <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" role="menu" hidden><div class="quick-files">${[['camera','camera','Camera'],['photos','image','Photos'],['attach','clip','Files']].map(([id,ic,l])=>`<button type="button" role="menuitem" class="quick-file" data-act="pick" data-for="${id}"><span class="qf-ico">${svg(ic)}</span>${l}</button>`).join('')}</div><div class="quick-text">${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" role="menuitem" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div></div>`;
  bindStack();sizeInput();
- if(!empty)requestAnimationFrame(()=>scrollTo({top:document.body.scrollHeight,behavior:reduced()?'auto':'smooth'}));
+ if(!empty&&pin!=='keep')requestAnimationFrame(()=>scrollTo({top:document.body.scrollHeight,behavior:reduced()?'auto':'smooth'}));
+ pin='bottom';jumpBtn();
 }
 const speech=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
-function sizeInput(){const t=root.querySelector('#ask');if(t){t.style.height='auto';t.style.height=Math.min(160,t.scrollHeight)+'px';}}
+function sizeInput(){const t=root.querySelector('#ask');if(t){t.closest('.composer')?.classList.toggle('tall',t.value.includes('\n')||t.value.length>34||attached.length>0);t.style.height='auto';t.style.height=Math.min(180,t.scrollHeight)+'px';}}
 
 // swipeable suggestion stack: 1:1 drag, velocity projection decides next/back, spring home otherwise
 function bindStack(){
@@ -171,13 +192,44 @@ function bindStack(){
 }
 
 // ---------- actions ----------
+let pin='bottom';
+// A new answer lands with its first line just under the header (you read from the top), not scrolled to its end.
+function anchorReply(){
+ requestAnimationFrame(()=>{
+  const el=[...root.querySelectorAll('.msg.bot')].pop();if(!el)return;
+  const head=(root.querySelector('.home-top')?.offsetHeight||110)+8, bar=(root.querySelector('.composer')?.offsetHeight||70)+90;
+  const r=el.getBoundingClientRect(), fits=r.height<innerHeight-head-bar;
+  scrollTo({top:fits?document.body.scrollHeight:r.top+scrollY-head,behavior:reduced()?'auto':'smooth'});
+  messages.forEach(m=>delete m.fresh);
+ });
+}
+// Round "jump to latest" button when the newest message is out of view.
+function jumpBtn(){const b=root?.querySelector('.jump');if(b)b.hidden=!messages.length||document.body.scrollHeight-scrollY-innerHeight<240;}
+addEventListener('scroll',()=>jumpBtn(),{passive:true});
 const lastUser=()=>messages.map(m=>m.role).lastIndexOf('user');
 const cid=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('');
 // Network drops retry with the same clientId; the server answers a repeat from storage instead of applying twice.
+// The answer streams (NDJSON): status lines update the live row in place, 'done' carries the payload. A drop or a 425
+// ("still working" on a retry) waits and asks again with the same clientId.
+let status=null;
+const STATUS_ICON={search:'🔎',photo:'🧾',swap:'🔁',check:'✍️'};
+function setStatus(s){status=s;const el=root?.querySelector('.typing .status');if(el)el.innerHTML=statusHtml();}
+const statusHtml=()=>status?`<span class="status-ico" aria-hidden="true">${STATUS_ICON[status.icon]||'💭'}</span><span class="status-text">${esc(status.text)}</span>`:'';
+async function stream(body){
+ const res=await fetch('/api/agent',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(body)});
+ if(!(res.headers.get('content-type')||'').includes('ndjson')){const v=await res.json().catch(()=>({}));if(!res.ok)throw Object.assign(Error(v.error||'Folio could not answer just now.'),{status:res.status});return v;}
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+ for(;;){
+  const {value,done}=await reader.read();if(done)break;buf+=value;
+  let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line)continue;const o=JSON.parse(line);
+   if(o.type==='status')setStatus(o);else if(o.type==='done')return o;else if(o.type==='error')throw Object.assign(Error(o.error),{status:o.status||500});}
+ }
+ throw Error('cut');
+}
 async function post(body){
  for(let attempt=0;;attempt++){
-  try{return await F.api('agent',body);}
-  catch(e){if(e.status||attempt>=2)throw e;await new Promise(r=>setTimeout(r,1200*(attempt+1)));}
+  try{return await stream(body);}
+  catch(e){if((e.status&&e.status!==425)||attempt>=8)throw e;setStatus({icon:'swap',text:'Reconnecting'});await new Promise(r=>setTimeout(r,Math.min(6000,1500*(attempt+1))));}
  }
 }
 let attached=[];
@@ -202,15 +254,15 @@ async function send(text,retry){
  const mine=retry??{role:'user',text,clientId:cid(),files:attached.map(({name,mime,base64})=>({name,mime,base64})),thumbs:attached.map(f=>({name:f.name,url:f.url}))};
  if(!retry)attached=[];
  if(retry)retry.failed=false;else messages.push(mine);
- draft='';sending=true;render();
+ draft='';sending=true;status={icon:mine.files?.length?'photo':'search',text:mine.files?.length?'Reading your file':'Thinking'};mine.at=Date.now();render();
  try{
   const r=await post({message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id,clientId:mine.clientId,...(mine.files?.length?{files:mine.files}:{})});
   chatId=r.chatId;
   if(r.workspace)A().apply(r.workspace,r.revision);
-  messages.push(r.message??{role:'assistant',text:r.reply,meta:{status:'error'}});
+  messages.push({...(r.message??{role:'assistant',text:r.reply,meta:{status:'error'}}),at:Date.now(),fresh:true});
   if(r.message?.meta?.status==='applied')haptic();
  }catch(e){if(!e.status){mine.failed=true;}else messages.push({role:'assistant',text:e.status===409?'Your workspace changed in another window. Reload Folio, then ask again.':e.message||'Folio could not answer just now.',meta:{status:'error'}});}
- sending=false;render();root.querySelector('#ask')?.focus({preventScroll:true});loadChats();
+ sending=false;status=null;pin='keep';render();anchorReply();loadChats();
 }
 const haptic=()=>{try{navigator.vibrate?.(10);}catch{}};
 async function act(id,kind){
@@ -246,13 +298,14 @@ function onClick(e){
  if(a==='forget')return F.api('agent/memory/'+b.dataset.id,{},'DELETE').then(showMemory).catch(e=>A().toast(e.message));
  if(a==='suggest'){if(b.dataset.dragged)return;return send(b.dataset.ask);}
  if(a==='mic')return listen();
- if(a==='pick-file'){root.querySelector('#quick').hidden=true;return root.querySelector('#attach').click();}
+ if(a==='pick'){root.querySelector('#quick').hidden=true;return root.querySelector('#'+b.dataset.for).click();}
+ if(a==='jump')return scrollTo({top:document.body.scrollHeight,behavior:reduced()?'auto':'smooth'});
  if(a==='unattach'){attached.splice(Number(b.dataset.i),1);return render();}
  if(a==='retry'){const m=messages[Number(b.dataset.i)];return send(m.text,m);}
  if(a==='more'){b.previousElementSibling.classList.remove('clamp');b.remove();return;}
  if(a==='persona'){const m=root.querySelector('#persona-menu');m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden));if(!m.hidden)m.querySelector('[aria-checked=true]')?.focus();return;}
  if(a==='pick-persona'){localStorage.setItem('folio-persona',b.dataset.id);render();A().toast(persona().name+' is on.');return;}
- if(a==='quick'){const q=root.querySelector('#quick');q.hidden=!q.hidden;b.setAttribute('aria-expanded',String(!q.hidden));if(!q.hidden)q.querySelector('button')?.focus();return;}
+ if(a==='quick'){const q=root.querySelector('#quick');q.hidden=!q.hidden;b.setAttribute('aria-expanded',String(!q.hidden));if(!q.hidden){q.style.bottom=Math.round(innerHeight-root.querySelector('.composer').getBoundingClientRect().top+10)+'px';q.querySelector('button')?.focus({focusVisible:false,preventScroll:true});}return;}
  if(a==='prefill'){draft=b.dataset.text;render();const t=root.querySelector('#ask');t.focus();const at=draft.indexOf('  ');t.setSelectionRange(at<0?draft.length:at+1,at<0?draft.length:at+1);return;}
  if(['undo','confirm','cancel'].includes(a))return act(b.dataset.id,a);
  if(b.closest('.drawer')&&b.matches('a'))closeDrawer();
@@ -268,7 +321,7 @@ window.FolioHome={
   el.addEventListener('click',onClick);
   el.addEventListener('submit',e=>{e.preventDefault();send(root.querySelector('#ask').value);});
   el.addEventListener('input',e=>{if(e.target.id!=='ask')return;const had=!!draft.trim();draft=e.target.value;sizeInput();if(had!==!!draft.trim()){const pos=e.target.selectionStart;render();const t=root.querySelector('#ask');t.focus();t.setSelectionRange(pos,pos);}});
-  el.addEventListener('change',e=>{if(e.target.id==='attach'&&e.target.files?.length){attach(e.target.files);e.target.value='';}});
+  el.addEventListener('change',e=>{if(['attach','photos','camera'].includes(e.target.id)&&e.target.files?.length){attach(e.target.files);e.target.value='';}});
   el.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])];if(f.length){e.preventDefault();attach(f);}});
   el.addEventListener('keydown',e=>{if(e.target.id==='ask'&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing){e.preventDefault();send(e.target.value);}if(e.key==='Escape'){const q=root.querySelector('#quick');if(q&&!q.hidden){q.hidden=true;root.querySelector('[data-act=quick]')?.focus();}}});
   render();

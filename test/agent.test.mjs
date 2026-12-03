@@ -117,3 +117,12 @@ test('common field-name drift is mapped (name -> title, nextDueDate -> due)', ()
  const s = r.next.subscriptions.at(-1);
  assert.equal(s.title, 'Netflix'); assert.equal(s.due, '2027-01-04'); assert.equal(s.name, undefined); assert.ok(admissibleWorkspace(r.next));
 });
+
+test('api: with Accept: application/x-ndjson the answer streams status lines then done', async () => {
+ const res = await fetch(origin + '/api/agent', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson', origin, cookie }, body: JSON.stringify({ message: 'add income salary rp 2 to mybca', revision }) });
+ assert.match(res.headers.get('content-type'), /ndjson/);
+ const lines = (await res.text()).trim().split('\n').map(l => JSON.parse(l));
+ assert.ok(lines.some(l => l.type === 'status'));
+ const done = lines.at(-1); assert.equal(done.type, 'done'); assert.equal(done.message.meta.status, 'applied');
+ revision = done.revision;
+});

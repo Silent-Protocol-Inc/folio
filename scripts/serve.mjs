@@ -63,6 +63,12 @@ const server = createServer(async (req, res) => {
   const responseHeaders = Object.fromEntries(response.headers);
   const cookies = response.headers.getSetCookie();
   if (cookies.length) responseHeaders['set-cookie'] = cookies;
+  if ((response.headers.get('content-type') || '').startsWith('application/x-ndjson') && response.body) {
+   // Streamed agent answers: pass chunks through as they come, never buffered.
+   res.writeHead(response.status, responseHeaders); res.flushHeaders();
+   Readable.fromWeb(response.body).on('error', () => res.end()).pipe(res);
+   return;
+  }
   const body = Buffer.from(await response.arrayBuffer());
   // A known length (not chunked): iOS's home-screen icon fetch is picky.
   if (method !== 'HEAD') responseHeaders['content-length'] = String(body.length);

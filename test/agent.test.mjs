@@ -143,3 +143,11 @@ test('debt drift: balance -> amount, lender -> source, interest and minimum kept
  assert.match(d.note, /interest % 1\.5/); assert.match(d.note, /minimum 1200000/); assert.equal(d.balance, undefined);
  assert.ok(admissibleWorkspace(r.next));
 });
+
+test('api: a photo stays readable for the next message in the same chat', async () => {
+ const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+ const first = await (await call('/api/agent', { method: 'POST', body: { message: 'password check with photo', revision, files: [{ name: 'r.png', mime: 'image/png', base64: png }] } })).json();
+ assert.ok(first.chatId);
+ const rows = spawnSync('sqlite3', [join(dir, 'f.sqlite'), "select count(*) from folio_chat_files where chat_id='" + first.chatId + "'"], { encoding: 'utf8' }).stdout.trim();
+ assert.equal(rows, '1');
+});

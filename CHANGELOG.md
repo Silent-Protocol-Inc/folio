@@ -98,3 +98,5 @@ First open-source release.
 - Debts from chat keep amount, lender, interest and minimum.
 - Latest chat opens on every device; header sits lower under the status bar.
 - Fio is alive in the chat header: looks around with a head turn, blinks, squints, glances up while thinking, hops with ^^ when an answer lands, looks down while you type.
+- Photos stay readable for follow-up messages in the same chat (24 hours); Fio records what a screenshot shows.
+- Fio remembers the last 40 messages of a chat (was 8).

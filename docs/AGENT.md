@@ -60,3 +60,9 @@ names the skills used.
 
 Debt field drift is mapped: `balance` -> `amount`, `lender`/`creditor` -> `source`; interest rate and minimum
 payment go into the debt's note so payoff plans can read them.
+
+## Chat memory and earlier files
+
+Each turn sends the chat's last 40 messages (each cut to 2,000 characters, newest kept first within ~24k characters).
+A chat's latest attachments are kept in `folio_chat_files` for 24 hours (replaced by the next attachment, deleted
+with the chat) and re-sent on follow-up turns, so "the amount on the screenshot" works without resending.

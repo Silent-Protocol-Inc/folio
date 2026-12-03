@@ -151,3 +151,22 @@ test('api: a photo stays readable for the next message in the same chat', async 
  const rows = spawnSync('sqlite3', [join(dir, 'f.sqlite'), "select count(*) from folio_chat_files where chat_id='" + first.chatId + "'"], { encoding: 'utf8' }).stdout.trim();
  assert.equal(rows, '1');
 });
+
+test('transfer op: two linked Transfer rows, balances move, not counted as income or spending', () => {
+ const r = applyOps(base(), [{ op: 'transfer', from: 'mybca', to: 'Cash', amount: 500000 }], '2026-12-04');
+ assert.ok(admissibleWorkspace(r.next));
+ const pair = r.next.transactions.filter(t => t.transfer);
+ assert.equal(pair.length, 2); assert.equal(pair[0].transfer, pair[1].transfer);
+ assert.deepEqual(pair.map(t => [t.type, t.accountId, t.category]), [['expense', 'bca', 'Transfer'], ['income', 'cash', 'Transfer']]);
+ assert.match(applyOps(base(), [{ op: 'transfer', from: 'Cash', to: 'cash', amount: 1 }], '2026-12-04').error, /two different/);
+});
+
+test('account matching never falls back to a shorter name: "Blu BCA" is not "BCA"', () => {
+ const ws = { ...base(), accounts: [{ id: 'bca', name: 'BCA', type: 'bank' }, { id: 'cash', name: 'Cash', type: 'cash' }] };
+ const r = applyOps(ws, [{ op: 'transfer', from: 'BCA', to: 'Blu BCA bank', amount: 9687438 }], '2026-12-04');
+ const into = r.next.transactions.find(t => t.transfer && t.type === 'income');
+ assert.notEqual(into.accountId, 'bca'); assert.equal(r.next.accounts.length, 3);
+ const ws2 = { ...ws, accounts: [...ws.accounts, { id: 'blu', name: 'BLU BY BCA DIGITAL', type: 'bank' }] };
+ const r2 = applyOps(ws2, [{ op: 'transfer', from: 'my bca', to: 'Blu BCA', amount: 1 }], '2026-12-04');
+ assert.deepEqual(r2.next.transactions.filter(t => t.transfer).map(t => t.accountId), ['bca', 'blu']);
+});

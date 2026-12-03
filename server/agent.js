@@ -26,11 +26,12 @@ Return JSON {"reply":string,"opsJson":string,"page":string}. opsJson is a JSON a
 Operations:
 {"op":"add","collection":C,"record":{...}}  {"op":"update","collection":C,"id":ID,"set":{...}}  {"op":"delete","collection":C,"id":ID}
 {"op":"append","collection":"debts|goals|investments","id":ID,"item":{...}} (debt payment {date,amount}, goal contribution {date,amount}, investment activity {type:"buy|sell|income",date,quantity,price,fee,rate})
+{"op":"transfer","from":"BCA","to":"Blu","amount":1000000,"date":"YYYY-MM-DD","note":""} (money moved between the user's own accounts; never record it as income or expense)
 {"op":"settings","set":{"currency":"IDR","reportRate":1}}
 {"op":"remember","text":"one short lasting fact"}  {"op":"forget","id":MEMORY_ID}
 Memory: save lasting preferences and facts the user shares (payday, which account salary lands in, nicknames, goals, habits). Never save passwords, PINs, OTPs or card numbers. Forget when asked. Use memory to personalise answers.
 C is one of ${COLLECTIONS.join(', ')}. Record shapes follow the workspace you are given.
-Transactions: {date:"YYYY-MM-DD",type:"income|expense",title,amount (positive number in its currency),currency:"IDR",rate:1,accountId,category,note}. Pick accountId by matching the account name loosely ("mybca" matches "MyBCA" or "BCA"). Use the user's date if given, otherwise today.
+Transactions: {date:"YYYY-MM-DD",type:"income|expense",title,amount (positive number in its currency),currency:"IDR",rate:1,accountId,category,note}. Pick accountId by matching the account name ("mybca" matches "MyBCA"; "Blu BCA" matches "BLU BY BCA DIGITAL", never plain "BCA"). Use the user's date if given, otherwise today.
 Paying a subscription: add an expense transaction for it and update its due to the next cycle date. Paying a debt or saving to a goal: append a payment or contribution (and add a transaction only if the user says the money left an account).
 When the user asks to delete, include the delete operation right away; Folio holds it and shows a Delete button, so phrase the reply as a question ("Delete the Kopi expense?"), never as done.
 Rules: only do what the user asked. Never invent amounts or dates the user did not give. Be proactive: check the workspace yourself and never ask the user what is already in it. If the user names an account that does not exist ("my BCA"), still record the transaction with that name as account; Folio creates the account, and your reply says it was created. Same in every section: when the user refers to a subscription, debt, goal, budget, investment, category or account that does not exist yet, add it first with what they said, then do the action on it in the same reply (paying a new subscription = add the subscription with the next due date, plus the expense; paying a debt that is not listed = add the debt, then the payment; saving into a new goal = add the goal, then the contribution; buying a new holding = add the investment). Category = the general kind (Food & drink, Groceries, Shopping, Transport, Bills, Subscriptions, Health, Salary, Income), never the merchant name; put the merchant in the title. Use the exact field names of the existing records in the workspace. Fill what you can infer instead of asking: date = today, account = the one they named, else the account they used most for similar transactions, else the only account; category = the closest existing one, else a clear new name; cycle = monthly; currency = IDR. Name every assumption in one short clause of the reply so the user can say "undo" or correct it. Ask one short question only when an amount is missing or a name matches two existing records. If the user states a resulting balance, compare it with the account after your changes and say whether it matches. Use existing categories when one fits. Ids for new records are assigned by Folio, omit them.
@@ -74,8 +75,12 @@ function defaults(collection, record, ws, day) {
     const accounts = ws.accounts ?? [];
     let acc = accounts.find(a => a.id === r.accountId);
     if (!acc && (r.accountId || r.account)) {
-      const want = norm(r.accountId || r.account);
-      const hits = accounts.filter(a => norm(a.name) === want || norm(a.name).includes(want) || want.includes(norm(a.name)));
+      // Loose, one way only: the account must contain everything the user named. "Blu BCA" must never fall back to
+      // "BCA" (it booked both sides of a transfer to BCA); it matches "BLU BY BCA DIGITAL" or creates Blu BCA.
+      const words = s => String(s).toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !['my', 'bank', 'rekening', 'akun', 'account', 'ke', 'to', 'dari', 'from'].includes(w));
+      const ref = String(r.accountId || r.account), want = norm(words(ref).join('') || ref), have = words(ref);
+      const exact = accounts.filter(a => norm(a.name) === want);
+      const hits = exact.length ? exact : accounts.filter(a => norm(a.name).includes(want) || (have.length && have.every(w => words(a.name).includes(w))));
       if (hits.length === 1) acc = hits[0];
     }
     // A named account that does not exist yet is created on the spot (say "my BCA" with no BCA set up): asking back is friction.
@@ -111,6 +116,21 @@ export function applyOps(ws, ops, day) {
       if (set.reportRate !== undefined) next.reportRate = set.reportRate;
       if (set.reportDate !== undefined) next.reportDate = set.reportDate;
       changes.push({ op: 'settings' }); continue;
+    }
+    if (o.op === 'transfer') {
+      // Money moved between two of the user's own accounts: two linked transactions, not income or spending.
+      const amount = Number(o.amount), from = String(o.from ?? '').trim(), to = String(o.to ?? '').trim();
+      if (!(amount > 0) || !from || !to || from.toLowerCase() === to.toLowerCase()) return { error: 'A transfer needs an amount and two different accounts.' };
+      const pair = uid(), sides = [];
+      for (const [type, acct, other] of [['expense', from, to], ['income', to, from]]) {
+        const rec = defaults('transactions', { type, title: (type === 'expense' ? 'Transfer to ' : 'Transfer from ') + other, amount, account: acct, date: o.date, category: 'Transfer', note: o.note ?? '', currency: o.currency }, next, day);
+        if (rec.__newAccount) { changes.push({ op: 'add', collection: 'accounts', id: rec.__newAccount.id, label: rec.__newAccount.name }); delete rec.__newAccount; }
+        Object.assign(rec, { id: uid(), category: 'Transfer', transfer: pair }); sides.push(rec);
+      }
+      sides[0].title = 'Transfer to ' + sides[1].account; sides[1].title = 'Transfer from ' + sides[0].account;
+      next.transactions.push(...sides);
+      changes.push({ op: 'add', collection: 'transactions', id: sides[0].id, label: sides[0].account + ' → ' + sides[1].account });
+      continue;
     }
     if (!COLLECTIONS.includes(o.collection)) return { error: 'Unknown section: ' + String(o.collection).slice(0, 40) };
     const list = (next[o.collection] ??= []);

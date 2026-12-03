@@ -85,7 +85,8 @@ const currentMonth = () => today().slice(0,7);
 let month = currentMonth();
 const dateSort = (a,b) => b.date.localeCompare(a.date);
 const inMonth = value => state.transactions.filter(item=>item.date.startsWith(value));
-const operational = list => list.filter(item=>!item.balanceAdjustment);
+// Transfers between own accounts and balance corrections move money but are neither income nor spending.
+const operational = list => list.filter(item=>!item.balanceAdjustment&&!item.transfer);
 const totals = list => ({income:sum(operational(list).filter(x=>x.type==='income'),base),expense:sum(operational(list).filter(x=>x.type==='expense'),base)});
 const cashBalanceThrough = date => window.Folio.balance.cashBalanceThrough(state.transactions,date);
 
@@ -149,7 +150,7 @@ const monthControl=()=>'<div class="periods">'+iconButton('previous-month','Prev
 const progress=(percent,label)=>'<div class="progress '+(percent>100?'over':'')+'" role="progressbar" aria-label="'+safe(label)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.min(100,Math.max(0,percent)))+'"><span style="width:'+Math.min(100,Math.max(0,percent))+'%"></span></div>';
 const navLink=([id,name,symbol],mobile=false)=>'<a class="side-link" href="#'+id+'"'+(route()===id?' aria-current="page"':'')+'>'+icon(symbol)+(mobile&&id==='goals'?'Goals':name)+'</a>';
 const txIcons={'Food & drink':['coffee','orange'],Shopping:['bag','pink'],Transport:['car','blue'],Housing:['home','blue'],Subscriptions:['subscription','blue'],'Debt payment':['debt','orange']};
-const txIcon=item=>blockIcon(...(item.balanceAdjustment?['wallet','blue']:txIcons[item.category]||(item.type==='income'?['up','green']:['down','pink'])));
+const txIcon=item=>blockIcon(...(item.transfer?['transaction','blue']:item.balanceAdjustment?['wallet','blue']:txIcons[item.category]||(item.type==='income'?['up','green']:['down','pink'])));
 const txText=item=>'<b class="'+(item.type==='income'?'positive':'')+'">'+safe(signed(item))+'</b>';
 const dot=color=>'<i class="dot" style="--dot:'+color+'"></i>';
 
@@ -234,7 +235,7 @@ function assetSourceOverview(throughDate) {
   const groups=category.groups.map(group=>'<div class="asset-subcategory"><div class="asset-subcategory-title"><span>'+safe(group.name)+'</span><b>'+safe(dashboardReport(group.total))+'</b></div>'+group.entries.map(entry).join('')+'</div>').join('');
   return '<section class="asset-category"><div class="asset-category-title"><div><small>Category</small><h3>'+safe(category.name)+'</h3></div><strong>'+safe(dashboardReport(category.total))+'</strong></div>'+category.entries.map(entry).join('')+groups+'</section>';
  }).join('');
- return section('Balance by category','Accounts, wallets, brokers, and holdings in '+state.currency,rows?'<div class="asset-categories">'+rows+'</div>':empty('Add a category, money source, or investment to build your balance.'),button('settings','Manage structure','','text-button'));
+ return section('Balance by category','Accounts, wallets, brokers, and holdings in '+state.currency,rows?'<div class="asset-categories">'+rows+'</div>':empty('Add a category, money source, or investment to build your balance.'),(state.accounts.length>1?button('transfer','Transfer','','text-button'):'')+button('settings','Manage structure','','text-button'));
 }
 
 function aiRecommendation(){
@@ -430,6 +431,27 @@ function feedback(message) {
 }
 function confirmAction(title,description,label,submit) {
  formModal(title,'<p class="form-note wide">'+safe(description)+'</p>',label,submit);
+}
+// Move money between two of the owner's money sources: one expense leaving `from`, one income arriving in `to`,
+// sharing a transfer id. Editing replaces both sides; deleting either removes both.
+function transferForm(pairId) {
+ if(state.accounts.length<2)return feedback('Add a second money source first.');
+ const pair=pairId?state.transactions.filter(item=>item.transfer===pairId):[];
+ const out=pair.find(item=>item.type==='expense'), into=pair.find(item=>item.type==='income');
+ const sources=state.accounts.map(account=>[account.id,account.name]);
+ const fields=select('From','from',sources,out?.accountId||state.accounts[0].id)+select('To','to',sources,into?.accountId||state.accounts[1].id)+
+  amountField('Amount in '+state.currency,out?.amount??'')+dateField('Date','date',out?.date||today(),true,today())+notesField(out?.note||'');
+ formModal(pairId?'Edit transfer':'Transfer between accounts',fields,pairId?'Save transfer':'Transfer',event=>{
+  const values=readForm(event.target), amount=Number(values.amount);
+  const from=state.accounts.find(item=>item.id===values.from), to=state.accounts.find(item=>item.id===values.to);
+  if(!from||!to)return feedback('Choose both money sources.');
+  if(from.id===to.id)return feedback('Choose two different money sources.');
+  if(!(amount>0&&amount<=100000000000000))return feedback('Enter a valid amount.');
+  if(!values.date)return feedback('Choose a date.');
+  const id=pairId||uid(), note=(values.note||'').trim();
+  const side=(account,type,title)=>({id:uid(),title,amount,currency:state.currency,rate:state.reportRate,rateDate:state.reportDate||'',date:values.date,type,category:'Transfer',account:account.name,accountId:account.id,note,transfer:id});
+  update(next=>{next.transactions=next.transactions.filter(item=>item.transfer!==id);next.transactions.push(side(from,'expense','Transfer to '+to.name),side(to,'income','Transfer from '+from.name));},pairId?'Transfer updated.':'Transfer recorded.');
+ },pairId?button('delete','Delete','','btn danger','data-kind="transaction" data-id="'+safe(out?.id||pair[0]?.id||'')+'"'):'');
 }
 function balanceAdjustment() {
  const label=state.transactions.length?'Adjust balance':'Set opening balance';
@@ -646,6 +668,7 @@ function history(items,label,currency) {
 function recordForm(kind,id) {
  const existing=id?itemBy(kind,id):null;
  if(id&&!existing)return;
+ if(existing?.transfer)return transferForm(existing.transfer);
  if(existing?.cashAllocation)return feedback('Reverse linked cash allocations from Settings.');
  const item=existing||{currency:state.currency,rate:state.reportRate,rateDate:state.reportDate};
  const linked=item.link;
@@ -773,10 +796,10 @@ function removeRecord(kind,id) {
  if(!item)return;
  const renewal=item.link?.kind==='subscription';
  const payment=item.link?.kind==='debt';
- const detail=payment?' The linked payment will also be removed.':renewal?' Folio will roll back the next renewal date if this was the latest recorded renewal.':'';
+ const detail=item.transfer?' Both sides of the transfer will be removed.':payment?' The linked payment will also be removed.':renewal?' Folio will roll back the next renewal date if this was the latest recorded renewal.':'';
  confirmAction('Delete '+kind,'Remove “'+item.title+'” from Folio?'+detail,'Delete',()=>{
   update(next=>{
-   next[collections[kind]]=next[collections[kind]].filter(record=>record.id!==id);
+   next[collections[kind]]=next[collections[kind]].filter(record=>record.id!==id&&!(item.transfer&&record.transfer===item.transfer));
    if(payment){
     const debt=itemBy('debt',item.link.id,next);
     if(debt)debt.payments=debt.payments.filter(entry=>entry.txId!==id);
@@ -891,7 +914,7 @@ function validBackup(db) {
   (account.categoryId!==undefined&&!categoryIds.has(account.categoryId))||(account.groupId!==undefined&&groupById.get(account.groupId)!==account.categoryId))||new Set(accounts.map(account=>account.id)).size!==accounts.length)return false;
  const accountIds=new Set(accounts.map(account=>account.id));
  if(!Object.values(collections).every(group=>Array.isArray(db[group])&&db[group].length<=20000&&db[group].every(validRow)&&new Set(db[group].map(row=>row.id)).size===db[group].length))return false;
- return db.transactions.every(x=>validDate(x.date)&&['income','expense'].includes(x.type)&&(x.balanceAdjustment===true?x.category==='Balance adjustment':x.balanceAdjustment===undefined&&allCategories.includes(x.category))&&validText(x.account)&&(!x.accountId||accountIds.has(x.accountId))&&
+ return db.transactions.every(x=>validDate(x.date)&&['income','expense'].includes(x.type)&&(x.balanceAdjustment===true?x.category==='Balance adjustment':x.balanceAdjustment===undefined&&(x.transfer!==undefined?validText(x.transfer)&&x.transfer.length>0&&x.category==='Transfer':allCategories.includes(x.category)))&&validText(x.account)&&(!x.accountId||accountIds.has(x.accountId))&&
    (!x.link||(['debt','subscription'].includes(x.link.kind)&&validText(x.link.id)&&(!x.link.renewalFrom||validDate(x.link.renewalFrom))&&(!x.link.renewalTo||validDate(x.link.renewalTo)))))&&
   db.debts.every(x=>['owe','owed'].includes(x.direction)&&sources.includes(x.source)&&(!x.due||validDate(x.due))&&validLead(x.lead)&&
    Array.isArray(x.payments)&&x.payments.every(entry=>validAmount(entry?.amount)&&validDate(entry.date)&&(!entry.txId||validText(entry.txId)))&&round(sum(x.payments,entry=>entry.amount))<=x.amount)&&
@@ -1033,6 +1056,7 @@ document.addEventListener('click',event=>{
   case 'assistant-apply':applyAssistant();break;
   case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
+  case 'transfer':transferForm();break;
   case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[3],pages[4],pages[5],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;
   case 'delete':removeRecord(kind,id);break;

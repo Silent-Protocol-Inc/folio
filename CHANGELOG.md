@@ -100,3 +100,5 @@ First open-source release.
 - Fio is alive in the chat header: looks around with a head turn, blinks, squints, glances up while thinking, hops with ^^ when an answer lands, looks down while you type.
 - Photos stay readable for follow-up messages in the same chat (24 hours); Fio records what a screenshot shows.
 - Fio remembers the last 40 messages of a chat (was 8).
+- Transfers between your own accounts (Overview > Balance by category > Transfer, or ask Fio); not counted as income or spending.
+- Account names match one way only: "Blu BCA" never lands on "BCA".

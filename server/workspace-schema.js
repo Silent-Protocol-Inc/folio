@@ -41,6 +41,7 @@ export function admissibleWorkspace(state){
   list(state.transactions,row=>general(row)&&dated(row.date)&&['income','expense'].includes(row.type)&&text(row.account)&&text(row.category)&&
    optionalId(row.accountId)&&(row.accountId===undefined||accountIds.has(row.accountId))&&
    (row.balanceAdjustment===undefined||(row.balanceAdjustment===true&&row.category==='Balance adjustment'))&&
+   (row.transfer===undefined||(id(row.transfer)&&row.category==='Transfer'&&row.balanceAdjustment===undefined))&&
    (row.cashAllocation===undefined||(row.cashAllocation&&typeof row.cashAllocation==='object')))&&
   list(state.debts,row=>general(row)&&text(row.source)&&['owe','owed'].includes(row.direction)&&(!row.due||dated(row.due))&&Number.isInteger(row.lead)&&list(row.payments,moneyPoint))&&
   list(state.subscriptions,row=>general(row)&&dated(row.due)&&['monthly','weekly','yearly'].includes(row.cycle)&&['active','paused'].includes(row.status)&&Number.isInteger(row.lead))&&

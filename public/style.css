@@ -350,7 +350,7 @@ dialog::backdrop{background:var(--overlay);backdrop-filter:blur(6px)}
  .mobile-nav{padding:6px 18px max(6px,calc(env(safe-area-inset-bottom) - 18px))}
  body.is-home .composer{bottom:calc(64px + max(6px,calc(env(safe-area-inset-bottom) - 18px)))}
  main{padding-bottom:calc(76px + max(6px,calc(env(safe-area-inset-bottom) - 18px)))}
- body.is-home main{padding-bottom:0}
+ body.is-home main{padding-bottom:calc(56px + max(6px,calc(env(safe-area-inset-bottom) - 18px)))}
 }
 html{min-height:100%;background:var(--bg)}
 /* ===== Chat v3: Dot-like behaviour in Folio's identity ===== */

@@ -24,6 +24,13 @@ const holding=(row,categoryIds,groupById)=>id(row.id)&&text(row.name)&&text(row.
  optionalId(row.categoryId)&&optionalId(row.groupId)&&(!row.categoryId||categoryIds.has(row.categoryId))&&
  (!row.groupId||(groupById.has(row.groupId)&&groupById.get(row.groupId)===row.categoryId))&&list(row.activity,activity)&&
  (row.mark===null||(row.mark&&nonnegative(row.mark.price)&&positive(row.mark.rate)&&dated(row.mark.date)));
+// Monthly plan Fio writes (Overview card): flexible spending money plus committed lines. Amounts in report currency.
+const PLAN_KINDS=['bill','debt','saving','other'];
+export function admissiblePlan(plan){
+ return plan===undefined||(plan&&typeof plan==='object'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(plan.month)&&nonnegative(plan.spend)&&plan.spend<=1e14&&
+  typeof plan.note==='string'&&plan.note.length<=600&&dated(plan.updated)&&Array.isArray(plan.items)&&plan.items.length<=20&&
+  plan.items.every(i=>i&&text(i.label)&&i.label.length>0&&i.label.length<=80&&nonnegative(i.amount)&&i.amount<=1e14&&PLAN_KINDS.includes(i.kind)&&(i.category===undefined||(text(i.category)&&i.category.length<=60))));
+}
 export function admissibleWorkspace(state){
  const accounts=state?.accounts??[];
  const accountIds=new Set(accounts.map(row=>row?.id));
@@ -32,7 +39,7 @@ export function admissibleWorkspace(state){
  const groups=state?.assetGroups??[];
  const groupById=new Map(groups.map(row=>[row?.id,row?.categoryId]));
  const unassigned=state?.unassignedCashAssignment;
- return state?.version===1&&state.demo===false&&coded(state.currency)&&positive(state.reportRate)&&(!state.reportDate||dated(state.reportDate))&&
+ return state?.version===1&&state.demo===false&&admissiblePlan(state.plan)&&coded(state.currency)&&positive(state.reportRate)&&(!state.reportDate||dated(state.reportDate))&&
   list(categories,row=>id(row.id)&&text(row.name)&&categoryTypes.includes(row.type))&&categoryIds.size===categories.length&&
   list(groups,row=>id(row.id)&&text(row.name)&&id(row.categoryId)&&categoryIds.has(row.categoryId))&&groupById.size===groups.length&&
   (unassigned===undefined||(unassigned&&typeof unassigned==='object'&&categoryIds.has(unassigned.categoryId)&&optionalId(unassigned.groupId)&&(!unassigned.groupId||groupById.get(unassigned.groupId)===unassigned.categoryId)))&&

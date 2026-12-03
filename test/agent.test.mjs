@@ -170,3 +170,11 @@ test('account matching never falls back to a shorter name: "Blu BCA" is not "BCA
  const r2 = applyOps(ws2, [{ op: 'transfer', from: 'my bca', to: 'Blu BCA', amount: 1 }], '2026-12-04');
  assert.deepEqual(r2.next.transactions.filter(t => t.transfer).map(t => t.accountId), ['bca', 'blu']);
 });
+
+test('plan op: writes an admissible monthly plan, maps loose kinds, clear removes it', () => {
+ const r = applyOps(base(), [{ op: 'plan', set: { spend: 3000000, items: [{ title: 'SPayLater', amount: 4581746, kind: 'debt' }, { label: 'Netflix', amount: 65000, kind: 'subscription', category: 'Subscriptions' }, { label: 'Tabungan', amount: 500000, kind: 'savings' }], note: 'Hemat rokok' } }], '2026-12-04');
+ assert.ok(admissibleWorkspace(r.next));
+ assert.equal(r.next.plan.month, '2026-12'); assert.deepEqual(r.next.plan.items.map(i => i.kind), ['debt', 'bill', 'saving']);
+ assert.equal(applyOps(r.next, [{ op: 'plan', clear: true }], '2026-12-04').next.plan, undefined);
+ assert.equal(admissibleWorkspace({ ...base(), plan: { month: '2026-13', spend: 1, items: [], note: '', updated: '2026-12-04' } }), false);
+});

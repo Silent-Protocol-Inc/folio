@@ -220,14 +220,37 @@ function overview() {
  return title('Overview','A clear view of where your money stands.',monthControl())+
  '<section class="hero" aria-label="Account balance"><div class="hero-art" aria-hidden="true"></div><span class="hero-corner">'+safe(state.currency)+'</span>'+
  '<div class="hero-copy"><div class="hero-label">'+icon('wallet')+'Account balance '+privacy+'</div><div class="hero-value">'+safe(dashboardReport(total))+'</div><div class="hero-breakdown"><span>Cash and accounts '+safe(dashboardReport(balance))+'</span><span>Investments '+safe(dashboardReport(market))+'</span></div><div class="hero-foot">'+chip((net>=0?'+':'')+report(net))+'<span>Cash flow in '+safe(monthLabel(month,true))+'</span>'+button('balance-adjustment',state.transactions.length?'Adjust balance':'Set opening balance','','text-button')+'</div></div></section>'+
+ planCard()+
  assetSourceOverview(month+'-31')+
- aiRecommendation()+
  '<div class="metrics">'+metrics.map(([label,value,symbol,tone])=>'<div class="metric">'+blockIcon(symbol,tone)+'<div><small>'+label+'</small><b>'+safe(report(value))+'</b></div></div>').join('')+'</div>'+
  '<div class="split">'+cashChart()+spendingChart(list,selected.expense)+'</div><div class="split">'+
  section('Recent transactions','For '+monthLabel(month),list.sort(dateSort).slice(0,5).map(recentRow).join('')||empty('No transactions this month.'),link('transactions','View all'))+
- section('Upcoming payments','Debt deadlines and renewals',reminders().slice(0,4).map(item=>reminderRow(item)).join('')||empty('Nothing is due.'),button('reminders','View all','','text-button'))+'</div>'+investmentOverview();
+ section('Upcoming payments','Debt deadlines and renewals',reminders().slice(0,4).map(item=>reminderRow(item)).join('')||empty('Nothing is due.'),button('reminders','View all','','text-button'))+'</div>'+investmentOverview()+aiRecommendation();
 }
 
+// Monthly plan Fio writes (state.plan). Flexible spending = this month's expenses that are not debt/subscription
+// payments (link) and not in a category a committed line names. Today's allowance spreads what is left over the
+// days remaining, so a cheap day raises tomorrow's number and an expensive one lowers it.
+function planStatus(plan,day=today()){
+ const committed=new Set(plan.items.map(item=>item.category).filter(Boolean));
+ const flex=operational(inMonth(plan.month)).filter(item=>item.type==='expense'&&!item.link&&!committed.has(item.category));
+ const spent=sum(flex,base), before=sum(flex.filter(item=>item.date<day),base), todaySpent=sum(flex.filter(item=>item.date===day),base);
+ const [y,m]=plan.month.split('-').map(Number), days=new Date(y,m,0).getDate();
+ const current=day.slice(0,7)===plan.month, daysLeft=current?days-Number(day.slice(8))+1:0;
+ const perDay=current?Math.max(0,plan.spend-before)/daysLeft:0;
+ return {spent,perDay,left:perDay-todaySpent,daysLeft,current,past:plan.month<day.slice(0,7),committed:sum(plan.items,item=>item.amount)};
+}
+function planCard(){
+ const plan=state.plan, ask=text=>button('plan-ask','Ask Fio','','text-button','data-ask="'+safe(text)+'"');
+ if(!plan)return section('Plan','What this month’s money is for',empty('No plan yet. Ask Fio to build one from your income, debts and bills.'),ask('Make my financial plan for this month'));
+ const s=planStatus(plan), label=monthLabel(plan.month);
+ if(s.past)return section('Plan',label+' has ended',empty('Ask Fio to carry it into this month.'),ask('Make my plan for this month based on last month'));
+ const pct=plan.spend?Math.min(100,Math.round(s.spent/plan.spend*100)):0, over=s.spent>plan.spend;
+ const big=s.current?'<div class="plan-big"><small>'+(s.left>=0?'Left to spend today':'Over today’s allowance')+'</small><b>'+safe(dashboardReport(Math.abs(s.left)))+'</b><span>'+safe(report(s.perDay))+' a day · '+s.daysLeft+' day'+(s.daysLeft===1?'':'s')+' left</span></div>':'';
+ const bar='<div class="plan-bar" role="img" aria-label="'+safe(pct+'% of spending money used')+'"><i style="width:'+pct+'%"'+(over?' class="over"':'')+'></i></div><p class="plan-meta"><span>Spent '+safe(dashboardReport(s.spent))+' of '+safe(dashboardReport(plan.spend))+'</span><span>'+(over?'Over plan':pct+'%')+'</span></p>';
+ const lines=plan.items.length?'<div class="plan-lines"><small>Committed '+safe(dashboardReport(s.committed))+'</small>'+plan.items.slice(0,5).map(item=>'<div class="asset-entry"><span>'+safe(item.label)+'</span><b>'+safe(dashboardReport(item.amount))+'</b></div>').join('')+(plan.items.length>5?'<p class="form-note">+'+(plan.items.length-5)+' more</p>':'')+'</div>':'';
+ return section('Plan for '+label,plan.note||'Made with Fio · '+displayDate(plan.updated),big+bar+lines,ask('Adjust my plan: '));
+}
 function assetSourceOverview(throughDate) {
  const categories=window.Folio.assets.assetCategoryRows(state.assetCategories,state.assetGroups,state.accounts,state.transactions,state.investments??[],throughDate,state.unassignedCashAssignment);
  const entry=row=>'<div class="asset-entry"><span>'+safe(row.name)+'</span><b>'+safe(row.value===null?'No valuation':dashboardReport(row.value))+'</b></div>';
@@ -991,7 +1014,7 @@ window.addEventListener('hashchange',()=>{
  const from=lastPage, to=route(), go=()=>{render();$('#main').focus({preventScroll:true});};
  if(!document.startViewTransition||from===to||matchMedia('(prefers-reduced-motion: reduce)').matches)return go();
  document.documentElement.dataset.dir=order(to)<order(from)?'back':'forward';
- document.startViewTransition(go);
+ {const vt=document.startViewTransition(go);vt.ready.catch(()=>{});vt.finished.catch(()=>{});}
 });
 $('#import-file').addEventListener('change',importBackup);
 document.querySelectorAll('[data-icon]').forEach(element=>{element.innerHTML=icon(element.dataset.icon);});
@@ -1057,6 +1080,7 @@ document.addEventListener('click',event=>{
   case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
   case 'transfer':transferForm();break;
+  case 'plan-ask':window.FolioHome?.prefill?.(target.dataset.ask||'');location.hash='home';break;
   case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[3],pages[4],pages[5],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;
   case 'delete':removeRecord(kind,id);break;

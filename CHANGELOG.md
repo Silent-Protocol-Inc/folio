@@ -102,3 +102,4 @@ First open-source release.
 - Fio remembers the last 40 messages of a chat (was 8).
 - Transfers between your own accounts (Overview > Balance by category > Transfer, or ask Fio); not counted as income or spending.
 - Account names match one way only: "Blu BCA" never lands on "BCA".
+- Plan card on Overview (under the balance): Fio writes the monthly plan, the card shows what is left to spend today, spending money used and committed debts/bills.

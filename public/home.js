@@ -383,6 +383,8 @@ async function resume(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&root?.isConnected)resume();});
 window.FolioHome={
+ // Overview's plan card opens the chat with a starter message (not sent).
+ prefill(text){draft=String(text||'');pin='bottom';setTimeout(()=>{const t=root?.querySelector('#ask');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length);}},350);},
  mount(el){root=el;fioTick();if(!resumed){resumed=true;resume();}
   el.addEventListener('click',onClick);
   el.addEventListener('submit',e=>{e.preventDefault();send(root.querySelector('#ask').value);});

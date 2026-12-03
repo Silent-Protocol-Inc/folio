@@ -27,6 +27,7 @@ Operations:
 {"op":"add","collection":C,"record":{...}}  {"op":"update","collection":C,"id":ID,"set":{...}}  {"op":"delete","collection":C,"id":ID}
 {"op":"append","collection":"debts|goals|investments","id":ID,"item":{...}} (debt payment {date,amount}, goal contribution {date,amount}, investment activity {type:"buy|sell|income",date,quantity,price,fee,rate})
 {"op":"transfer","from":"BCA","to":"Blu","amount":1000000,"date":"YYYY-MM-DD","note":""} (money moved between the user's own accounts; never record it as income or expense)
+{"op":"plan","set":{"month":"YYYY-MM","spend":3000000,"items":[{"label":"SPayLater","amount":4581746,"kind":"debt|bill|saving|other","category":"optional expense category these payments use"}],"note":"one line"}} (the monthly plan on Overview: "spend" = flexible money for daily spending this month, items = committed money: debts, bills/subscriptions, savings. Write it when the user asks for a plan, budget plan or daily allowance, or to change it; work it out from income, debts due, subscriptions and goals in the workspace. {"op":"plan","clear":true} removes it)
 {"op":"settings","set":{"currency":"IDR","reportRate":1}}
 {"op":"remember","text":"one short lasting fact"}  {"op":"forget","id":MEMORY_ID}
 Memory: save lasting preferences and facts the user shares (payday, which account salary lands in, nicknames, goals, habits). Never save passwords, PINs, OTPs or card numbers. Forget when asked. Use memory to personalise answers.
@@ -116,6 +117,16 @@ export function applyOps(ws, ops, day) {
       if (set.reportRate !== undefined) next.reportRate = set.reportRate;
       if (set.reportDate !== undefined) next.reportDate = set.reportDate;
       changes.push({ op: 'settings' }); continue;
+    }
+    if (o.op === 'plan') {
+      // The monthly plan shown on Overview. Replaces the whole plan; {"op":"plan","clear":true} removes it.
+      if (o.clear) { delete next.plan; changes.push({ op: 'delete', collection: 'plan', label: 'Monthly plan' }); continue; }
+      const s = o.set ?? o.plan ?? {};
+      const kind = k => ['bill', 'debt', 'saving', 'other'].includes(k) ? k : k === 'subscription' ? 'bill' : k === 'savings' || k === 'goal' ? 'saving' : 'other';
+      const plan = { month: /^\d{4}-\d{2}$/.test(s.month) ? s.month : day.slice(0, 7), spend: Math.max(0, Math.round(Number(s.spend ?? s.flexible ?? s.spending) || 0)), note: String(s.note ?? '').slice(0, 600), updated: day,
+        items: (Array.isArray(s.items) ? s.items : []).slice(0, 20).map(i => ({ label: String(i?.label ?? i?.title ?? i?.name ?? '').slice(0, 80), amount: Math.max(0, Math.round(Number(i?.amount) || 0)), kind: kind(i?.kind ?? i?.type), ...(i?.category ? { category: String(i.category).slice(0, 60) } : {}) })).filter(i => i.label) };
+      next.plan = plan; changes.push({ op: next.plan && ws.plan ? 'update' : 'add', collection: 'plan', label: 'Plan for ' + plan.month });
+      continue;
     }
     if (o.op === 'transfer') {
       // Money moved between two of the user's own accounts: two linked transactions, not income or spending.

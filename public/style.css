@@ -409,3 +409,17 @@ body.is-home .quick{bottom:auto}
 .quick{background:color-mix(in srgb,var(--panel2) 90%,transparent);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8)}
 /* Header clears the status bar with room to spare (owner screenshot: buttons sat on the status-bar line). */
 .home-top{padding-top:calc(max(10px,env(safe-area-inset-top)) + 14px)}
+/* Live Fio (home header). Gaze moves the eyes; the page tilts and skews toward the gaze so it reads as a head
+   turning. Springy curves, short blinks; reduced motion keeps a still, centred Fio. */
+.fio.live{overflow:visible;animation:fio-float 5s ease-in-out infinite;transform-origin:50% 90%}
+.fio.live .fio-body{transform-box:view-box;transform-origin:32px 58px;transform:rotate(calc(var(--gx,0)*1.6deg)) skewX(calc(var(--gx,0)*-1.2deg));transition:transform .7s cubic-bezier(.34,1.45,.5,1)}
+.fio.live .fio-look{transform:translate(calc(var(--gx,0)*1px),calc(var(--gy,0)*1px));transition:transform .45s cubic-bezier(.34,1.6,.55,1)}
+.fio.live .fio-eyes{animation:none;transform-box:fill-box;transform-origin:50% 50%;transition:transform .09s ease-out}
+.fio.live.blink .fio-eyes{transform:scaleY(.12)}
+.fio.live.squint .fio-eyes,.fio.live[data-mood=sad] .fio-eyes{transform:scaleY(.5)}
+.fio.live[data-mood=think] .fio-eyes{transform:scale(.9)}
+.fio.live .fio-joy{fill:none;stroke:#17142b;stroke-width:2.6;stroke-linecap:round;opacity:0;transition:opacity .12s}
+.fio.live[data-mood=joy] .fio-joy{opacity:1}
+.fio.live[data-mood=joy] .fio-eyes{opacity:0}
+.fio.live[data-mood=think]{animation:fio-float 1.4s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.fio.live,.fio.live *{animation:none!important;transition:none!important}.fio.live .fio-body,.fio.live .fio-look{transform:none}}

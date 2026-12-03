@@ -97,3 +97,4 @@ First open-source release.
 - Agent uses Open Accountant finance playbooks (debt payoff, budgets, subscriptions, net worth and more).
 - Debts from chat keep amount, lender, interest and minimum.
 - Latest chat opens on every device; header sits lower under the status bar.
+- Fio is alive in the chat header: looks around with a head turn, blinks, squints, glances up while thinking, hops with ^^ when an answer lands, looks down while you type.

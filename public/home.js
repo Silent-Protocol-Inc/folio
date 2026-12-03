@@ -13,7 +13,31 @@ const ICON={bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  mem:'<path d="M7 4h10v17l-5-3.5L7 21z"/>',
  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
-const MASCOT='<svg class="fio" viewBox="0 0 64 64" aria-hidden="true"><path class="fio-page" d="M14 8h26l12 12v30a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z"/><path class="fio-fold" d="M40 8v8a4 4 0 0 0 4 4h8z"/><g class="fio-eyes"><ellipse cx="23" cy="34" rx="3.2" ry="4.4"/><ellipse cx="37" cy="34" rx="3.2" ry="4.4"/></g></svg>';
+// The header Fio is alive: a page that turns its head, looks around, blinks, glances up while thinking, squints at
+// errors and hops with ^^ eyes when an answer lands. State lives here so a re-render keeps the same pose.
+const FIO_LIVE='<svg class="fio live" viewBox="-4 -4 72 72" aria-hidden="true"><g class="fio-body"><path class="fio-page" d="M14 8h26l12 12v30a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z"/><path class="fio-fold" d="M40 8v8a4 4 0 0 0 4 4h8z"/><g class="fio-look"><g class="fio-eyes"><ellipse cx="23" cy="34" rx="3.2" ry="4.4"/><ellipse cx="37" cy="34" rx="3.2" ry="4.4"/></g><path class="fio-joy" d="M19.5 35.5q3.5-5 7 0M33.5 35.5q3.5-5 7 0"/></g></g></svg>';
+const fio={mood:'idle',gx:0,gy:0,timer:0,blinkT:0,still:matchMedia('(prefers-reduced-motion: reduce)')};
+const fioEl=()=>root?.isConnected?root.querySelector('.fio.live'):null;
+function fioPaint(){const el=fioEl();if(!el)return;el.style.setProperty('--gx',fio.gx);el.style.setProperty('--gy',fio.gy);el.dataset.mood=fio.mood;}
+function fioLook(gx,gy){fio.gx=gx;fio.gy=gy;fioPaint();}
+function fioBlink(twice){const el=fioEl();if(!el||fio.still.matches)return;el.classList.add('blink');setTimeout(()=>{el.classList.remove('blink');if(twice)setTimeout(()=>fioBlink(false),140);},110);}
+function fioHop(kind){const el=fioEl();if(!el||fio.still.matches)return;
+ const k=kind==='joy'?[{transform:'translateY(0) scale(1,1)'},{transform:'translateY(2px) scale(1.08,.9)',offset:.18},{transform:'translateY(-9px) scale(.95,1.06)',offset:.45},{transform:'translateY(0) scale(1.05,.94)',offset:.75},{transform:'translateY(0) scale(1,1)'}]
+  :kind==='squish'?[{transform:'scale(1,1)'},{transform:'scale(1.12,.86)',offset:.3},{transform:'scale(.96,1.05)',offset:.65},{transform:'scale(1,1)'}]
+  :[{transform:'translateX(0)'},{transform:'translateX(-3px)',offset:.25},{transform:'translateX(3px)',offset:.5},{transform:'translateX(-2px)',offset:.75},{transform:'translateX(0)'}];
+ el.animate(k,{duration:kind==='joy'?720:kind==='squish'?420:420,easing:'cubic-bezier(.3,.7,.4,1)'});}
+function fioTick(){clearTimeout(fio.timer);if(document.hidden||fio.still.matches){fio.timer=setTimeout(fioTick,4000);return;}
+ const r=Math.random();
+ if(fio.mood==='think'){fioLook(r<.5?-4:4,-3.5);if(r<.3)fioBlink();fio.timer=setTimeout(fioTick,700+Math.random()*500);return;}
+ if(fio.mood==='type'){fioLook(Math.random()*2-1,3.5);fio.timer=setTimeout(fioTick,1500);return;}
+ if(fio.mood!=='idle'){fio.timer=setTimeout(fioTick,1200);return;}
+ if(r<.22)fioLook(0,0);else if(r<.85)fioLook(Math.round((Math.random()*2-1)*45)/10,Math.round((Math.random()*2-1)*30)/10);
+ else{const el=fioEl();el?.classList.add('squint');setTimeout(()=>fioEl()?.classList.remove('squint'),700);}
+ if(Math.random()<.35)fioBlink(Math.random()<.25);
+ fio.timer=setTimeout(fioTick,1600+Math.random()*2600);}
+function fioMood(m,ms){fio.mood=m;fioPaint();if(m==='joy'){fioLook(0,-1);fioHop('joy');}if(m==='sad'){fioLook(0,3);fioHop('shake');}
+ if(ms)setTimeout(()=>{if(fio.mood===m){fio.mood='idle';fioLook(0,0);}},ms);fioTick();}
+
 const svg=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';
 
 const PERSONAS=[
@@ -179,7 +203,7 @@ function messageHtml(m,i){
 function render(){
  if(!root?.isConnected)return;
  const cards=suggestions(), empty=!messages.length;
- root.innerHTML=`<div class="home-top"><button type="button" class="round" data-act="menu" aria-label="Open menu">${svg('menu')}</button><button type="button" class="persona-chip" data-act="persona" aria-haspopup="true" aria-expanded="false" aria-label="Personality: ${esc(persona().name)}. Change">${MASCOT}<span class="persona-name">${esc(persona().name)}</span></button><button type="button" class="round" data-act="new" aria-label="New chat">${svg('compose')}</button></div>
+ root.innerHTML=`<div class="home-top"><button type="button" class="round" data-act="menu" aria-label="Open menu">${svg('menu')}</button><button type="button" class="persona-chip" data-act="persona" aria-haspopup="true" aria-expanded="false" aria-label="Personality: ${esc(persona().name)}. Change">${FIO_LIVE}<span class="persona-name">${esc(persona().name)}</span></button><button type="button" class="round" data-act="new" aria-label="New chat">${svg('compose')}</button></div>
  ${empty?`<section class="home-hello" aria-labelledby="hello-h"><img src="mark.svg" alt="" width="44" height="44" class="hello-mark"><h1 id="hello-h">${esc(greeting())}</h1><p class="hello-sub">${esc(persona().hello[new Date().getDate()%3])}</p>
   <div class="stack" role="group" aria-roledescription="carousel" aria-label="Suggestions">${cards.map((c,i)=>`<button type="button" class="stack-card" data-act="${c.act||'suggest'}" data-ask="${esc(c.ask)}" data-n="${(i-cardAt+cards.length)%cards.length}" aria-hidden="${i===cardAt%cards.length?'false':'true'}" tabindex="${i===cardAt%cards.length?0:-1}">
    <span class="stack-ico">${A().icon(c.icon)}</span><span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></button>`).join('')}</div>
@@ -191,7 +215,7 @@ function render(){
   <label class="sr-only" for="ask">Message Folio</label><textarea id="ask" rows="1" placeholder="Message ${esc(persona().name)}" enterkeyhint="enter" autocomplete="off">${esc(draft)}</textarea>
   <button type="${draft.trim()||attached.length?'submit':'button'}" class="round ${draft.trim()||attached.length?'solid':'soft'}" data-act="${draft.trim()||attached.length?'send':'mic'}" aria-label="${draft.trim()||attached.length?'Send':'Speak'}"${!draft.trim()&&!attached.length&&!speech()?' hidden':''}${listening?' aria-pressed="true"':''}>${svg(draft.trim()||attached.length?'send':'mic')}</button></form>
  <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" role="menu" hidden><div class="quick-files">${[['camera','camera','Camera'],['photos','image','Photos'],['attach','clip','Files']].map(([id,ic,l])=>`<button type="button" role="menuitem" class="quick-file" data-act="pick" data-for="${id}"><span class="qf-ico">${svg(ic)}</span>${l}</button>`).join('')}</div><div class="quick-text">${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" role="menuitem" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div></div>`;
- bindStack();sizeInput();
+ bindStack();sizeInput();fioPaint();
  if(!empty&&pin!=='keep')requestAnimationFrame(()=>scrollTo({top:document.body.scrollHeight,behavior:reduced()?'auto':'smooth'}));
  pin='bottom';jumpBtn();
 }
@@ -273,20 +297,23 @@ async function attach(list){
  for(const f of [...list].slice(0,3-attached.length)){try{attached.push(await prepare(f));}catch(e){A().toast(e.message);}}
  render();root.querySelector('#ask')?.focus({preventScroll:true});
 }
+let fioAfter='joy';
 async function send(text,retry){
  text=text.trim();if((!text&&!attached.length&&!retry)||sending)return;
  const mine=retry??{role:'user',text,clientId:cid(),files:attached.map(({name,mime,base64})=>({name,mime,base64})),thumbs:attached.map(f=>({name:f.name,url:f.url}))};
  if(!retry)attached=[];
  if(retry)retry.failed=false;else messages.push(mine);
- draft='';sending=true;status={icon:mine.files?.length?'photo':'search',text:mine.files?.length?'Reading your file':'Thinking'};mine.at=Date.now();render();
+ draft='';sending=true;fio.mood='think';status={icon:mine.files?.length?'photo':'search',text:mine.files?.length?'Reading your file':'Thinking'};mine.at=Date.now();render();
  try{
   const r=await post({message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id,clientId:mine.clientId,...(mine.files?.length?{files:mine.files}:{})});
   chatId=r.chatId;
   if(r.workspace)A().apply(r.workspace,r.revision);
   messages.push({...(r.message??{role:'assistant',text:r.reply,meta:{status:'error'}}),at:Date.now(),fresh:true});
   if(r.message?.meta?.status==='applied')haptic();
- }catch(e){if(!e.status){mine.failed=true;}else messages.push({role:'assistant',text:e.status===409?'Your workspace changed in another window. Reload Folio, then ask again.':e.message||'Folio could not answer just now.',meta:{status:'error'}});}
+  fioAfter=r.message?.meta?.status==='error'||r.error?'sad':'joy';
+ }catch(e){fioAfter='sad';if(!e.status){mine.failed=true;}else messages.push({role:'assistant',text:e.status===409?'Your workspace changed in another window. Reload Folio, then ask again.':e.message||'Folio could not answer just now.',meta:{status:'error'}});}
  sending=false;status=null;pin='keep';render();anchorReply();loadChats();
+ fioMood(fioAfter,fioAfter==='joy'?1400:1800);
 }
 const haptic=()=>{try{navigator.vibrate?.(10);}catch{}};
 async function act(id,kind){
@@ -356,10 +383,10 @@ async function resume(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&root?.isConnected)resume();});
 window.FolioHome={
- mount(el){root=el;if(!resumed){resumed=true;resume();}
+ mount(el){root=el;fioTick();if(!resumed){resumed=true;resume();}
   el.addEventListener('click',onClick);
   el.addEventListener('submit',e=>{e.preventDefault();send(root.querySelector('#ask').value);});
-  el.addEventListener('input',e=>{if(e.target.id!=='ask')return;const had=!!draft.trim();draft=e.target.value;sizeInput();if(had!==!!draft.trim()){const pos=e.target.selectionStart;render();const t=root.querySelector('#ask');t.focus();t.setSelectionRange(pos,pos);}});
+  el.addEventListener('input',e=>{if(e.target.id!=='ask')return;if(!sending){const m=e.target.value.trim()?'type':'idle';if(fio.mood!==m&&(fio.mood==='idle'||fio.mood==='type'))fioMood(m);}const had=!!draft.trim();draft=e.target.value;sizeInput();if(had!==!!draft.trim()){const pos=e.target.selectionStart;render();const t=root.querySelector('#ask');t.focus();t.setSelectionRange(pos,pos);}});
   el.addEventListener('change',e=>{if(['attach','photos','camera'].includes(e.target.id)&&e.target.files?.length){attach(e.target.files);e.target.value='';}});
   el.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])];if(f.length){e.preventDefault();attach(f);}});
   el.addEventListener('keydown',e=>{if(e.target.id==='ask'&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing){e.preventDefault();send(e.target.value);}if(e.key==='Escape'){const q=root.querySelector('#quick');if(q&&!q.hidden){q.hidden=true;root.querySelector('[data-act=quick]')?.focus();}}});

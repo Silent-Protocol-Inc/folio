@@ -7,6 +7,11 @@
 import { admissibleWorkspace } from './workspace-schema.js';
 import { pickSkills, skillPrompt } from './skills/index.js';
 
+// Categories the app knows (public/app.js); anything else becomes the closest match or Other so lists and budgets add up.
+const EXPENSE = ['Food & drink', 'Shopping', 'Housing', 'Transport', 'Bills', 'Health', 'Entertainment', 'Education', 'Travel', 'Debt payment', 'Subscriptions', 'Other'];
+const INCOME = ['Salary', 'Freelance', 'Debt repayment', 'Other'];
+const TAG = /^[a-z0-9][a-z0-9-]{0,29}$/;
+const known = (c, list) => list.find(x => x.toLowerCase() === String(c ?? '').toLowerCase()) ?? list.find(x => String(c ?? '').toLowerCase().includes(x.toLowerCase().split(' ')[0])) ?? 'Other';
 export const COLLECTIONS = ['transactions', 'accounts', 'budgets', 'debts', 'subscriptions', 'goals', 'investments', 'assetCategories', 'assetGroups'];
 const NESTED = { debts: 'payments', goals: 'contributions', investments: 'activity' };
 export const PAGES = ['home', 'overview', 'transactions', 'budgets', 'investments', 'debts', 'subscriptions', 'goals', 'currency', 'tax'];
@@ -32,7 +37,7 @@ Operations:
 {"op":"remember","text":"one short lasting fact"}  {"op":"forget","id":MEMORY_ID}
 Memory: save lasting preferences and facts the user shares (payday, which account salary lands in, nicknames, goals, habits). Never save passwords, PINs, OTPs or card numbers. Forget when asked. Use memory to personalise answers.
 C is one of ${COLLECTIONS.join(', ')}. Record shapes follow the workspace you are given.
-Transactions: {date:"YYYY-MM-DD",type:"income|expense",title,amount (positive number in its currency),currency:"IDR",rate:1,accountId,category,note}. Pick accountId by matching the account name ("mybca" matches "MyBCA"; "Blu BCA" matches "BLU BY BCA DIGITAL", never plain "BCA"). Use the user's date if given, otherwise today.
+Transactions: {date:"YYYY-MM-DD",type:"income|expense",title,amount (positive number in its currency),currency:"IDR",rate:1,accountId,category,note,tags:["rokok"]}. Categories: expense ${EXPENSE.join(', ')}; income ${INCOME.join(', ')}. Budgets: {title,amount (limit per period),period:"daily|weekly|monthly",tag (optional lowercase word, e.g. "rokok": the budget then counts expenses carrying that tag),category}. When recording an expense that fits a tag budget, include that tag. Pick accountId by matching the account name ("mybca" matches "MyBCA"; "Blu BCA" matches "BLU BY BCA DIGITAL", never plain "BCA"). Use the user's date if given, otherwise today.
 Paying a subscription: add an expense transaction for it and update its due to the next cycle date. Paying a debt or saving to a goal: append a payment or contribution (and add a transaction only if the user says the money left an account).
 When the user asks to delete, include the delete operation right away; Folio holds it and shows a Delete button, so phrase the reply as a question ("Delete the Kopi expense?"), never as done.
 Rules: only do what the user asked. Never invent amounts or dates the user did not give. Be proactive: check the workspace yourself and never ask the user what is already in it. If the user names an account that does not exist ("my BCA"), still record the transaction with that name as account; Folio creates the account, and your reply says it was created. Same in every section: when the user refers to a subscription, debt, goal, budget, investment, category or account that does not exist yet, add it first with what they said, then do the action on it in the same reply (paying a new subscription = add the subscription with the next due date, plus the expense; paying a debt that is not listed = add the debt, then the payment; saving into a new goal = add the goal, then the contribution; buying a new holding = add the investment). Category = the general kind (Food & drink, Groceries, Shopping, Transport, Bills, Subscriptions, Health, Salary, Income), never the merchant name; put the merchant in the title. Use the exact field names of the existing records in the workspace. Fill what you can infer instead of asking: date = today, account = the one they named, else the account they used most for similar transactions, else the only account; category = the closest existing one, else a clear new name; cycle = monthly; currency = IDR. Name every assumption in one short clause of the reply so the user can say "undo" or correct it. Ask one short question only when an amount is missing or a name matches two existing records. If the user states a resulting balance, compare it with the account after your changes and say whether it matches. Use existing categories when one fits. Ids for new records are assigned by Folio, omit them.
@@ -92,12 +97,23 @@ function defaults(collection, record, ws, day) {
       (ws.accounts ??= []).push(acc); r.__newAccount = acc;
     }
     if (acc) { r.accountId = acc.id; r.account = acc.name; } else { delete r.accountId; r.account ??= ''; }
+    if (r.category !== 'Transfer' && r.category !== 'Balance adjustment') { const list = r.type === 'income' ? INCOME : EXPENSE, c = known(r.category, list); r.category = c === 'Other' && list.includes(known(r.title, list)) && known(r.title, list) !== 'Other' ? known(r.title, list) : c; }
+    // Tags link expenses to tag budgets. Any budget tag named in the title or note is added on its own ("rokok 2 pack").
+    const tags = new Set((Array.isArray(r.tags) ? r.tags : typeof r.tags === 'string' ? r.tags.split(/[\s,#]+/) : []).map(t => String(t).toLowerCase()).filter(t => TAG.test(t)));
+    if (r.type === 'expense') for (const b of ws?.budgets ?? []) if (b.tag && new RegExp('(^|[^a-z0-9])' + b.tag + '([^a-z0-9]|$)', 'i').test(r.title + ' ' + (r.note ?? ''))) tags.add(b.tag);
+    if (tags.size) r.tags = [...tags].slice(0, 8); else delete r.tags;
   } else if (['budgets', 'debts', 'subscriptions', 'goals'].includes(collection)) {
     money(); r.title ??= '';
     if (collection === 'debts') { r.source ??= ''; r.direction ??= 'owe'; r.lead ??= 3; r.payments ??= []; }
     if (collection === 'subscriptions') { r.cycle ??= 'monthly'; r.status ??= 'active'; r.lead ??= 3; r.due ||= day; }
     if (collection === 'goals') r.contributions ??= [];
-    if (collection === 'budgets') r.category ??= r.title;
+    if (collection === 'budgets') {
+      const tag = String(r.tag ?? '').toLowerCase().replace(/^#/, '').replace(/\s+/g, '-');
+      if (TAG.test(tag)) r.tag = tag; else delete r.tag;
+      r.period = ['daily', 'weekly', 'monthly'].includes(r.period) ? r.period : String(r.period ?? '').toLowerCase().startsWith('day') || /harian/i.test(r.period) ? 'daily' : /week|minggu/i.test(r.period ?? '') ? 'weekly' : 'monthly';
+      r.category = known(r.category ?? r.title, EXPENSE);
+      if (!r.title) r.title = r.tag ? r.tag[0].toUpperCase() + r.tag.slice(1) : r.category;
+    }
   } else if (collection === 'investments') {
     r.symbol ??= ''; r.kind ??= 'stock'; r.account ??= ''; r.currency ??= 'IDR'; r.activity ??= []; r.mark ??= null;
   } else if (collection === 'accounts') r.type ??= 'bank';

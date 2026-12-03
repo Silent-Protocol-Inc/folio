@@ -258,7 +258,7 @@ function assetSourceOverview(throughDate) {
   const groups=category.groups.map(group=>'<div class="asset-subcategory"><div class="asset-subcategory-title"><span>'+safe(group.name)+'</span><b>'+safe(dashboardReport(group.total))+'</b></div>'+group.entries.map(entry).join('')+'</div>').join('');
   return '<section class="asset-category"><div class="asset-category-title"><div><small>Category</small><h3>'+safe(category.name)+'</h3></div><strong>'+safe(dashboardReport(category.total))+'</strong></div>'+category.entries.map(entry).join('')+groups+'</section>';
  }).join('');
- return section('Balance by category','Accounts, wallets, brokers, and holdings in '+state.currency,rows?'<div class="asset-categories">'+rows+'</div>':empty('Add a category, money source, or investment to build your balance.'),(state.accounts.length>1?button('transfer','Transfer','','text-button'):'')+button('settings','Manage structure','','text-button'));
+ return section('Accounts','Banks, wallets, cash and investments in '+state.currency,rows?'<div class="asset-categories">'+rows+'</div>':empty('Add a category, money source, or investment to build your balance.'),(state.accounts.length>1?button('transfer','Transfer','','text-button'):'')+button('settings','Manage accounts','','text-button'));
 }
 
 function aiRecommendation(){
@@ -324,14 +324,36 @@ function cardPage(name,description,kind,draw,extra='') {
 const edit=(kind,item)=>button(kind,'Edit','edit','text-button',attr(item)+' aria-label="Edit '+safe(item.title)+'"');
 const value=text=>'<div class="item-value">'+safe(text)+'</div>';
 const progressLabel=(left,right)=>'<div class="progress-label"><span>'+safe(left)+'</span><span>'+safe(right)+'</span></div>';
+// Budget = a limit per day, week or month for a category, or for a tag (e.g. "rokok") when it has one. Daily and
+// weekly budgets track today / this week; monthly follows the month picker. Transfers and corrections never count.
+const PERIODS={daily:'Daily',weekly:'Weekly',monthly:'Monthly'};
+function budgetWindow(item){
+ const period=item.period||'monthly';
+ if(period==='monthly')return {from:month+'-01',to:month+'-31',label:monthLabel(month)};
+ const now=parseDate(today());
+ if(period==='daily')return {from:today(),to:today(),label:'Today'};
+ const start=new Date(now);start.setDate(now.getDate()-((now.getDay()+6)%7));const end=new Date(start);end.setDate(start.getDate()+6);
+ return {from:ymd(start),to:ymd(end),label:'This week · '+displayDate(ymd(start))+' to '+displayDate(ymd(end))};
+}
+const budgetMatch=item=>tx=>tx.type==='expense'&&!tx.transfer&&!tx.balanceAdjustment&&(item.tag?(tx.tags||[]).includes(item.tag):tx.category===item.category);
+const budgetTransactions=(item,window=budgetWindow(item))=>state.transactions.filter(tx=>tx.date>=window.from&&tx.date<=window.to&&budgetMatch(item)(tx));
+function budgetDetail(id){
+ const item=itemBy('budget',id);if(!item)return;
+ const window=budgetWindow(item), list=budgetTransactions(item,window).sort(dateSort);
+ const monthList=item.period&&item.period!=='monthly'?budgetTransactions(item,{from:today().slice(0,7)+'-01',to:today().slice(0,7)+'-31'}):null;
+ const body='<p class="form-note wide">'+safe(window.label)+' · '+safe((item.tag?'#'+item.tag:item.category))+(monthList?' · this month '+safe(report(sum(monthList,base))):'')+'</p>'+
+  '<div class="wide history">'+(list.map(recentRow).join('')||empty('Nothing recorded for this budget yet.'))+'</div>';
+ formModal(item.title,body,'Edit budget',event=>{event.preventDefault();recordForm('budget',id);});
+}
 function budgets() {
- return cardPage('Budgets','Set monthly category limits and see how much is left.','budget',item=>{
-  const spent=sum(inMonth(month).filter(tx=>tx.type==='expense'&&tx.category===item.category),base);
+ return cardPage('Budgets','Daily, weekly or monthly limits by category or tag, with the transactions behind them.','budget',item=>{
+  const window=budgetWindow(item);
+  const spent=sum(budgetTransactions(item,window),base);
   const limit=base(item);
   const remaining=limit-spent;
   const percent=limit>0?100*spent/limit:0;
-  return card(item,monthLabel(month),'budget','blue',value(report(spent))+progress(percent,'Budget used')+
-   progressLabel(report(Math.abs(remaining))+(remaining<0?' over':' left'),original(item)+' limit'),edit('budget',item),percent>100?chip('Over budget','orange'):chip(Math.round(percent)+'% used'));
+  return card(item,(PERIODS[item.period||'monthly'])+' · '+window.label+(item.tag?' · #'+item.tag:''),'budget','blue',value(report(spent))+progress(percent,'Budget used')+
+   progressLabel(report(Math.abs(remaining))+(remaining<0?' over':' left'),original(item)+' limit'),button('budget-open','Transactions','','btn',attr(item))+edit('budget',item),percent>100?chip('Over budget','orange'):chip(Math.round(percent)+'% used'));
  },monthControl());
 }
 function debts() {
@@ -712,13 +734,13 @@ function recordForm(kind,id) {
   const adjustment=item.balanceAdjustment;
   fields=nameField+select(adjustment?'Correction direction':'Type','type',[['expense',adjustment?'Decrease':'Expense'],['income',adjustment?'Increase':'Income']],type,linked?'disabled':'')+
    (adjustment?'<input type="hidden" name="category" value="Balance adjustment"><p class="form-note">Recorded as a balance correction, not income or spending.</p>':select('Category','category',type==='income'?incomeCategories:expenseCategories,item.category,linked?'disabled':''))+moneyFields+
-   dateField('Date','date',item.date||today(),true,today())+account+notesField(item.note);
+   dateField('Date','date',item.date||today(),true,today())+account+(adjustment?'':field('Tags','tags',(item.tags||[]).join(', '),'text','maxlength="120" placeholder="Optional, for example rokok"'))+notesField(item.note);
   if(linked)fields+='<p class="form-note wide">'+safe(linked.kind==='debt'?'Amount changes also update the debt balance.':'This renewal is linked to the subscription tracker.')+'</p>';
  }
  if(kind==='debt')fields=nameField+select('Direction','direction',[['owe','I owe'],['owed','Owed to me']],item.direction||'owe',item.payments?.length?'disabled':'')+select('Source','source',sources,item.source||'Person')+moneyFields+date('Due date')+lead+notesField(item.note)+history(item.payments,'Payment history',item.currency);
  if(kind==='subscription')fields=nameField+moneyFields+select('Billing cycle','cycle',Object.entries(cycles),item.cycle||'monthly')+select('Status','status',[['active','Active'],['paused','Paused']],item.status||'active')+date('Next renewal',true)+lead+notesField(item.note);
  if(kind==='goal')fields=nameField+moneyFields+date('Target date')+notesField(item.note)+history(item.contributions,'Savings history',item.currency);
- if(kind==='budget')fields=select('Expense category','category',expenseCategories,item.category,'','wide')+moneyFields+notesField(item.note);
+ if(kind==='budget')fields=field('Name','title',item.title||'','text','maxlength="120" placeholder="Optional, for example Rokok"','wide')+select('Period','period',Object.entries(PERIODS),item.period||'monthly')+field('Tag','tag',item.tag||'','text','maxlength="30" placeholder="Optional, for example rokok"')+select('Expense category','category',expenseCategories,item.category,'','wide')+'<p class="form-note wide">With a tag, the budget counts transactions carrying that tag; without one, it counts the whole category.</p>'+moneyFields+notesField(item.note);
  const removable=existing&&!(kind==='debt'&&item.payments?.some(entry=>entry.txId));
  const remove=removable?button('delete','Delete','','btn danger','data-kind="'+kind+'" '+attr(item)):'';
  const name=(existing?'Edit ':'Add ')+kind;
@@ -728,16 +750,23 @@ function recordForm(kind,id) {
   const rate=currency==='IDR'?1:linked?item.rate:Number(values.rate);
   const amount=Number(values.amount);
   if(!(rate>0&&Number.isFinite(rate)&&amount>0&&Number.isFinite(rate*amount)))return feedback('Enter a valid amount and a positive exchange rate.');
-  const name=values.title?.trim()||values.category;
+  const name=values.title?.trim()||(kind==='budget'&&values.tag?values.tag[0].toUpperCase()+values.tag.slice(1):values.category);
   if(!name)return feedback('Enter a name.');
   if(kind==='debt'&&amount<round(sum(item.payments||[],payment=>payment.amount)))return feedback('Original amount must cover payments already recorded.');
-  if(kind==='budget'&&state.budgets.some(entry=>entry.category===values.category&&entry.id!==id))return feedback('A budget already exists for this category.');
+  if(kind==='budget'){
+   values.tag=(values.tag||'').trim().toLowerCase();
+   if(values.tag&&!/^[a-z0-9][a-z0-9-]{0,29}$/.test(values.tag))return feedback('Use letters, numbers or dashes for the tag.');
+   if(state.budgets.some(entry=>entry.id!==id&&(entry.tag||'')===values.tag&&(entry.period||'monthly')===values.period&&(values.tag||entry.category===values.category)))return feedback('A budget like this already exists.');
+  }
   if(linked?.kind==='debt'){
    const debt=itemBy('debt',linked.id);
    if(debt&&amount>round(outstanding(debt)+item.amount))return feedback('Amount exceeds the original debt balance.');
   }
   const record={...item,...values,id:id||uid(),title:name,amount,currency,rate,rateDate,note:(values.note||'').trim()};
+  if(kind==='budget'&&!record.tag)delete record.tag;
   if(kind==='transaction'){
+   const tags=[...new Set(String(values.tags||'').toLowerCase().split(/[\s,#]+/).filter(tag=>/^[a-z0-9][a-z0-9-]{0,29}$/.test(tag)))].slice(0,8);
+   if(tags.length)record.tags=tags;else delete record.tags;
    const selected=state.accounts.find(source=>source.id===values.accountId);
    record.account=selected?.name||(values.account||'').trim();
    if(selected)record.accountId=selected.id;else delete record.accountId;
@@ -1080,6 +1109,7 @@ document.addEventListener('click',event=>{
   case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
   case 'transfer':transferForm();break;
+  case 'budget-open':budgetDetail(id);break;
   case 'plan-ask':window.FolioHome?.prefill?.(target.dataset.ask||'');location.hash='home';break;
   case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[3],pages[4],pages[5],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;

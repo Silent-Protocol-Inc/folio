@@ -13,6 +13,8 @@ const coded=value=>typeof value==='string'&&currency.test(value);
 const id=value=>text(value)&&value.length>0;
 const positive=value=>Number.isFinite(value)&&value>0;
 const nonnegative=value=>Number.isFinite(value)&&value>=0;
+// Budget/transaction tags: short lowercase words such as "rokok" or "kopi-pagi".
+const tagged=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9-]{0,29}$/.test(value);
 const notes=value=>value===undefined||text(value);
 const optionalId=value=>value===undefined||text(value);
 const list=(rows,validate)=>record(rows)&&rows.every(row=>row&&typeof row==='object'&&validate(row));
@@ -48,11 +50,12 @@ export function admissibleWorkspace(state){
   list(state.transactions,row=>general(row)&&dated(row.date)&&['income','expense'].includes(row.type)&&text(row.account)&&text(row.category)&&
    optionalId(row.accountId)&&(row.accountId===undefined||accountIds.has(row.accountId))&&
    (row.balanceAdjustment===undefined||(row.balanceAdjustment===true&&row.category==='Balance adjustment'))&&
+   (row.tags===undefined||(Array.isArray(row.tags)&&row.tags.length<=8&&row.tags.every(tagged)))&&
    (row.transfer===undefined||(id(row.transfer)&&row.category==='Transfer'&&row.balanceAdjustment===undefined))&&
    (row.cashAllocation===undefined||(row.cashAllocation&&typeof row.cashAllocation==='object')))&&
   list(state.debts,row=>general(row)&&text(row.source)&&['owe','owed'].includes(row.direction)&&(!row.due||dated(row.due))&&Number.isInteger(row.lead)&&list(row.payments,moneyPoint))&&
   list(state.subscriptions,row=>general(row)&&dated(row.due)&&['monthly','weekly','yearly'].includes(row.cycle)&&['active','paused'].includes(row.status)&&Number.isInteger(row.lead))&&
   list(state.goals,row=>general(row)&&(!row.due||dated(row.due))&&list(row.contributions,moneyPoint))&&
-  list(state.budgets,row=>general(row)&&text(row.category))&&list(state.investments,row=>holding(row,categoryIds,groupById))&&
+  list(state.budgets,row=>general(row)&&text(row.category)&&(row.period===undefined||['daily','weekly','monthly'].includes(row.period))&&(row.tag===undefined||tagged(row.tag)))&&list(state.investments,row=>holding(row,categoryIds,groupById))&&
   validAllocationLedger(state.transactions,accounts);
 }

@@ -16,7 +16,7 @@ const base = () => ({ version: 1, demo: false, currency: 'IDR', reportRate: 1, r
 test('add income resolves the account loosely and fills defaults', () => {
  const r = applyOps(base(), [{ op: 'add', collection: 'transactions', record: { type: 'income', title: 'Salary', amount: 10000000, account: 'mybca' } }], '2026-12-04');
  const tx = r.next.transactions.at(-1);
- assert.equal(tx.accountId, 'bca'); assert.equal(tx.account, 'MyBCA'); assert.equal(tx.date, '2026-12-04'); assert.equal(tx.category, 'Income');
+ assert.equal(tx.accountId, 'bca'); assert.equal(tx.account, 'MyBCA'); assert.equal(tx.date, '2026-12-04'); assert.equal(tx.category, 'Salary');
  assert.ok(admissibleWorkspace(r.next)); assert.equal(r.destructive, false);
 });
 test('pay subscription = expense + due update; delete is flagged destructive; unknown ids rejected', () => {
@@ -177,4 +177,13 @@ test('plan op: writes an admissible monthly plan, maps loose kinds, clear remove
  assert.equal(r.next.plan.month, '2026-12'); assert.deepEqual(r.next.plan.items.map(i => i.kind), ['debt', 'bill', 'saving']);
  assert.equal(applyOps(r.next, [{ op: 'plan', clear: true }], '2026-12-04').next.plan, undefined);
  assert.equal(admissibleWorkspace({ ...base(), plan: { month: '2026-13', spend: 1, items: [], note: '', updated: '2026-12-04' } }), false);
+});
+
+test('budgets: tag + period normalised; expenses naming the tag get it; unknown categories fold to Other', () => {
+ const r = applyOps(base(), [{ op: 'add', collection: 'budgets', record: { title: 'Rokok', amount: 55000, period: 'harian', tag: '#Rokok', category: 'Cigarettes' } }], '2026-12-04');
+ const b = r.next.budgets.at(-1);
+ assert.deepEqual([b.tag, b.period, b.category], ['rokok', 'daily', 'Other']); assert.ok(admissibleWorkspace(r.next));
+ const t = applyOps(r.next, [{ op: 'add', collection: 'transactions', record: { type: 'expense', title: 'Rokok 2 pack', amount: 55000, account: 'Cash', category: 'cigarettes' } }], '2026-12-04');
+ const tx = t.next.transactions.at(-1);
+ assert.deepEqual(tx.tags, ['rokok']); assert.equal(tx.category, 'Other'); assert.ok(admissibleWorkspace(t.next));
 });

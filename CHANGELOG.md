@@ -103,3 +103,5 @@ First open-source release.
 - Transfers between your own accounts (Overview > Balance by category > Transfer, or ask Fio); not counted as income or spending.
 - Account names match one way only: "Blu BCA" never lands on "BCA".
 - Plan card on Overview (under the balance): Fio writes the monthly plan, the card shows what is left to spend today, spending money used and committed debts/bills.
+- Budgets: daily, weekly or monthly; optional tag (e.g. rokok) that counts tagged expenses; Transactions button lists what the budget counted. Transactions get tags; Fio adds a budget tag when the expense names it.
+- Overview: "Balance by category" is now "Accounts".

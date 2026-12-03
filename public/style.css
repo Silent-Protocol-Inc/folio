@@ -431,3 +431,6 @@ body.is-home .quick{bottom:auto}
 .drawer-tools{flex:1;min-width:0;justify-content:space-between;gap:0;padding:3px}
 .drawer-tools .round{width:38px;height:38px;flex:none}
 @media(max-width:340px){.drawer .pill-new{padding:12px 14px}.drawer-tools .round{width:34px;height:34px}}
+/* Sign-in brand clears the notch / status bar in the home-screen app. */
+.auth-brand{top:calc(env(safe-area-inset-top) + clamp(18px,4vw,48px))}
+@media(max-width:780px){.auth-art{padding-top:calc(env(safe-area-inset-top) + 72px)}}

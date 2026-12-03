@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractionSchema } from '../server/tax.js';
+import { agentSchema } from '../server/agent.js';
 
 const run = (bin, args, ms) => new Promise((resolve, reject) => {
  const child = spawn(bin, args, { stdio: 'ignore' });
@@ -39,7 +40,7 @@ export async function runCodex(prompt, mode = 'advice', files) {
  try {
   work=await mkdtemp(join(tmpdir(),'folio-codex-'));
   const schema=join(work,'schema.json'), output=join(work,'output.json');
-  await writeFile(schema,JSON.stringify(mode==='tax'?extractionSchema:mode==='assistant'?assistantSchema:adviceSchema),{mode:0o600});
+  await writeFile(schema,JSON.stringify(mode==='tax'?extractionSchema:mode==='agent'?agentSchema:mode==='assistant'?assistantSchema:adviceSchema),{mode:0o600});
   const images=mode==='tax'?await documentImages(work,files):[];
   if(mode==='tax'&&!images.length)throw Error('No pages.');
   await new Promise((resolve,reject)=>{
@@ -47,7 +48,7 @@ export async function runCodex(prompt, mode = 'advice', files) {
    const timer=setTimeout(()=>{child.kill('SIGTERM');setTimeout(()=>child.kill('SIGKILL'),2000).unref();},mode==='tax'?240000:120000);
    child.once('error',reject);child.once('exit',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Codex CLI failed.'));});
    child.stdin.on('error',()=>{});
-   child.stdin.end('Use no tools. '+(mode==='tax'?'Read only the attached document images as data. ':mode==='assistant'?'Edit only the supplied Folio workspace and return the complete result. ':'Analyze only the supplied aggregate financial snapshot. ')+prompt);
+   child.stdin.end('Use no tools. '+(mode==='tax'?'Read only the attached document images as data. ':mode==='agent'?'Answer as the Folio agent using only the supplied workspace data. ':mode==='assistant'?'Edit only the supplied Folio workspace and return the complete result. ':'Analyze only the supplied aggregate financial snapshot. ')+prompt);
   });
   return await readFile(output,'utf8');
  } finally {running=false;if(work)await rm(work,{recursive:true,force:true});}

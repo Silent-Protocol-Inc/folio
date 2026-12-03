@@ -6,12 +6,14 @@
  */
 import {admissibleWorkspace} from './workspace-schema.js';
 import {taxApi} from './tax.js';
+import {agentApi} from './agent.js';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {checkPassword,fingerprint,fromBase64,hashPassword,randomToken,toBase64} from './password.js';
 import page from '../public/index.html';
 import dashboard from '../public/app.js';
 import investments from '../public/investments.js';
 import tax from '../public/tax.js';
+import home from '../public/home.js';
 import auth from 'folio-browser:auth';
 import styles from '../public/style.css';
 import favicon from '../public/mark.svg';
@@ -26,7 +28,7 @@ const assets=new Map([
  ['/',[page,'text/html; charset=utf-8']],
  ['/app.js',[dashboard,'text/javascript; charset=utf-8']],
  ['/investments.js',[investments,'text/javascript; charset=utf-8']],
- ['/tax.js',[tax,'text/javascript; charset=utf-8']],
+ ['/tax.js',[tax,'text/javascript; charset=utf-8']],['/home.js',[home,'text/javascript; charset=utf-8']],
  ['/auth.js',[auth,'text/javascript; charset=utf-8']],
  ['/style.css',[styles,'text/css; charset=utf-8']],
  ['/mark.svg',[favicon,'image/svg+xml']],
@@ -49,7 +51,7 @@ const securityHeaders={
  'Cache-Control':'no-store',
  'Referrer-Policy':'no-referrer',
  'X-Content-Type-Options':'nosniff',
- 'Permissions-Policy':'publickey-credentials-create=(self), publickey-credentials-get=(self), geolocation=(), camera=(), microphone=()'
+ 'Permissions-Policy':'publickey-credentials-create=(self), publickey-credentials-get=(self), geolocation=(), camera=(), microphone=(self)'
 };
 const json=(value,status=200,headers={})=>new Response(JSON.stringify(value),{
  status,headers:{...securityHeaders,...headers,'Content-Type':'application/json; charset=utf-8'}
@@ -260,7 +262,7 @@ async function providerAdvice(provider,snapshot,env){
   return body.output_text??body.output?.flatMap(item=>item.content??[]).map(item=>item.text??'').join('');
  }
  if(!env.FOLIO_ANTHROPIC_API_KEY)return null;
- const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':env.FOLIO_ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','Content-Type':'application/json'},body:JSON.stringify({model:env.FOLIO_CLAUDE_MODEL||'claude-haiku-4-5',max_tokens:700,messages:[{role:'user',content:prompt}]})});
+ const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':env.FOLIO_ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','Content-Type':'application/json'},body:JSON.stringify({model:env.FOLIO_CLAUDE_MODEL||'claude-haiku-5-5',max_tokens:700,messages:[{role:'user',content:prompt}]})});
  if(!response.ok)throw Error('Claude advice is temporarily unavailable.');
  const body=await response.json();
  return body.content?.map(item=>item.text??'').join('');
@@ -362,6 +364,7 @@ async function api(request,env,path){
  if(method==='POST'&&path==='/api/password')return changePassword(request,db,session);
  if(session.must_change)return fault('Change your temporary password first.',403);
  if((method==='GET'||method==='PUT')&&path==='/api/workspace')return workspace(request,db,session);
+ if(path==='/api/agent'||path.startsWith('/api/agent/'))return agentApi(request,path,{db,session,env,json,fault,input,prepare,guardRate,tryLater});
  if(path==='/api/tax'||path.startsWith('/api/tax/'))return taxApi(request,path,{db,session,env,json,fault,input,prepare,guardRate,tryLater});
  if(method==='POST'&&path==='/api/advice')return advice(request,db,session,env);
  if(method==='POST'&&path==='/api/assistant')return assistant(request,db,session,env);

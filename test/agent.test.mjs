@@ -1,0 +1,93 @@
+// Folio agent: operation engine unit checks and /api/agent end to end with a fake Codex CLI. Run `npm run build` first.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applyOps } from '../server/agent.js';
+import { admissibleWorkspace } from '../server/workspace-schema.js';
+
+const base = () => ({ version: 1, demo: false, currency: 'IDR', reportRate: 1, reportDate: '', assetCategories: [], assetGroups: [],
+ accounts: [{ id: 'bca', name: 'MyBCA', type: 'bank' }, { id: 'cash', name: 'Cash', type: 'cash' }],
+ transactions: [{ id: 't1', date: '2026-12-01', type: 'expense', title: 'Coffee', amount: 30000, currency: 'IDR', rate: 1, account: 'Cash', accountId: 'cash', category: 'Food & drink', note: '' }],
+ budgets: [], debts: [], subscriptions: [{ id: 's1', title: 'Music', amount: 60000, currency: 'IDR', rate: 1, cycle: 'monthly', due: '2026-12-05', status: 'active', lead: 3, note: '' }], goals: [], investments: [] });
+
+test('add income resolves the account loosely and fills defaults', () => {
+ const r = applyOps(base(), [{ op: 'add', collection: 'transactions', record: { type: 'income', title: 'Salary', amount: 10000000, account: 'mybca' } }], '2026-12-04');
+ const tx = r.next.transactions.at(-1);
+ assert.equal(tx.accountId, 'bca'); assert.equal(tx.account, 'MyBCA'); assert.equal(tx.date, '2026-12-04'); assert.equal(tx.category, 'Income');
+ assert.ok(admissibleWorkspace(r.next)); assert.equal(r.destructive, false);
+});
+test('pay subscription = expense + due update; delete is flagged destructive; unknown ids rejected', () => {
+ const r = applyOps(base(), [{ op: 'add', collection: 'transactions', record: { type: 'expense', title: 'Music', amount: 60000, accountId: 'bca', category: 'Subscriptions' } }, { op: 'update', collection: 'subscriptions', id: 's1', set: { due: '2027-01-05', id: 'hijack' } }], '2026-12-04');
+ assert.equal(r.next.subscriptions[0].due, '2027-01-05'); assert.equal(r.next.subscriptions[0].id, 's1', 'ids cannot be rewritten');
+ assert.ok(admissibleWorkspace(r.next));
+ assert.equal(applyOps(base(), [{ op: 'delete', collection: 'transactions', id: 't1' }], '2026-12-04').destructive, true);
+ assert.match(applyOps(base(), [{ op: 'delete', collection: 'transactions', id: 'nope' }], '2026-12-04').error, /find/);
+ assert.match(applyOps(base(), [{ op: 'add', collection: 'users', record: {} }], '2026-12-04').error, /Unknown section/);
+});
+
+const port = 4800 + Math.floor(Math.random() * 90), origin = `http://localhost:${port}`;
+const dir = mkdtempSync(join(tmpdir(), 'folio-agent-')), fake = join(dir, 'codex');
+writeFileSync(fake, `#!/usr/bin/env node
+import {writeFileSync} from 'node:fs';
+let input='';for await(const c of process.stdin)input+=c;
+const out=process.argv[process.argv.indexOf('-o')+1];
+const user=input.slice(input.lastIndexOf('User: '));
+const reply=o=>writeFileSync(out,JSON.stringify(o));
+if(user.includes('salary'))reply({reply:'salary secured, bestie',page:'transactions',opsJson:JSON.stringify([{op:'add',collection:'transactions',record:{type:'income',title:'Salary',amount:10000000,account:'mybca'}}])});
+else if(user.includes('delete coffee'))reply({reply:'Delete the coffee?',page:'',opsJson:JSON.stringify([{op:'delete',collection:'transactions',id:'t1'}])});
+else if(user.includes('payday'))reply({reply:'noted',page:'',opsJson:JSON.stringify([{op:'remember',text:'Payday is the 25th, salary lands in MyBCA'},{op:'remember',text:'my pin is 123456'}])});
+else if(user.includes('password'))reply({reply:'I cannot change passwords.',page:'',opsJson:'[]'});
+else process.exit(1);
+`); chmodSync(fake, 0o700);
+const env = { ...process.env, FOLIO_ORIGIN: origin, PORT: String(port), FOLIO_HOST: '127.0.0.1', FOLIO_DB_PATH: join(dir, 'f.sqlite'), FOLIO_CODEX_PROVIDER: 'cli', FOLIO_CODEX_BIN: fake, FOLIO_ANTHROPIC_API_KEY: '' };
+let server, cookie = '', revision = 0;
+const call = (path, { method = 'GET', body } = {}) => fetch(origin + path, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(method !== 'GET' ? { origin } : {}), cookie }, body: body ? JSON.stringify(body) : undefined });
+const keep = res => { const c = res.headers.getSetCookie().find(v => v.startsWith('__Host-folio_session=')); if (c) cookie = c.split(';')[0]; };
+before(async () => {
+ server = spawn(process.execPath, ['scripts/serve.mjs'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+ await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no start')), 15000); server.stdout.on('data', d => { if (String(d).includes('Folio listening')) { clearTimeout(t); ok(); } }); });
+ const made = spawnSync(process.execPath, ['scripts/account.mjs', 'agent@example.com'], { env, encoding: 'utf8' });
+ const temp = made.stdout.match(/Temporary password \(shown once\): (\S+)/)[1];
+ keep(await call('/api/login', { method: 'POST', body: { email: 'agent@example.com', password: temp } }));
+ keep(await call('/api/password', { method: 'POST', body: { currentPassword: temp, newPassword: 'agent-test-password-1' } }));
+ revision = (await (await call('/api/workspace', { method: 'PUT', body: { workspace: base(), revision: 0 } })).json()).revision;
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+
+test('api: "add salary to mybca" applies at once and can be undone', async () => {
+ const r = await (await call('/api/agent', { method: 'POST', body: { message: 'add income salary rp 10.000.000 to my bank mybca', revision, persona: 'fio' } })).json();
+ assert.equal(r.message.meta.status, 'applied'); assert.equal(r.message.meta.provider, 'Codex'); assert.equal(r.message.meta.page, 'transactions');
+ assert.equal(r.workspace.transactions.at(-1).accountId, 'bca');
+ revision = r.revision;
+ const chat = await (await call('/api/agent/chats/' + r.chatId)).json();
+ assert.equal(chat.messages.length, 2);
+ assert.equal(JSON.stringify(chat).includes('"undo"'), false, 'undo snapshot is never sent to the browser');
+ const undone = await (await call('/api/agent/messages/' + r.message.id + '/undo', { method: 'POST', body: {} })).json();
+ assert.equal(undone.workspace.transactions.length, 1); revision = undone.revision;
+});
+test('api: deletes wait for confirm; stale revision refused; other accounts see nothing', async () => {
+ const r = await (await call('/api/agent', { method: 'POST', body: { message: 'delete coffee', revision } })).json();
+ assert.equal(r.message.meta.status, 'pending'); assert.equal(r.workspace, undefined);
+ const ok = await (await call('/api/agent/messages/' + r.message.id + '/confirm', { method: 'POST', body: {} })).json();
+ assert.equal(ok.workspace.transactions.length, 0); revision = ok.revision;
+ assert.equal((await call('/api/agent', { method: 'POST', body: { message: 'hi', revision: revision - 1 } })).status, 409);
+ const saved = cookie; cookie = '';
+ assert.equal((await call('/api/agent/chats')).status, 401); cookie = saved;
+});
+test('api: when Codex fails and no Claude key is set, the chat says so and nothing changes', async () => {
+ const r = await (await call('/api/agent', { method: 'POST', body: { message: 'something odd', revision } })).json();
+ assert.equal(r.error, true);
+ assert.equal((await (await call('/api/workspace')).json()).revision, revision);
+});
+
+test('api: memory keeps lasting facts, refuses secrets, and can be deleted', async () => {
+ const r = await (await call('/api/agent', { method: 'POST', body: { message: 'my payday is the 25th', revision } })).json();
+ assert.equal(r.message.meta.memory.length, 1, 'the PIN is never stored');
+ const { memory } = await (await call('/api/agent/memory')).json();
+ assert.equal(memory.length, 1);
+ assert.equal((await call('/api/agent/memory/' + memory[0].id, { method: 'DELETE', body: {} })).status, 200);
+ assert.equal((await (await call('/api/agent/memory')).json()).memory.length, 0);
+});

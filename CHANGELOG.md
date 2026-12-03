@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Home is now a chat with the Folio agent: say what happened and it records transactions, pays subscriptions, sets budgets and goals, with Undo and a confirm step for deletes. Codex first, Claude Haiku as fallback. Five personas, saved memory, drawer with pages and chats, black theme with a light mode switch. See docs/AGENT.md.
 - SPT Coretax assistant (`#tax`): encrypted document uploads, optional Codex reading with review, a guided walkthrough with copy buttons, All Values search, an estimate with rule sources, revisions, carry-forward and a BPE archive. Needs `FOLIO_TAX_KEY`; see docs/TAX.md.
 - Codex can propose changes across the complete signed-in Folio workspace. Folio validates the result and requires explicit approval before the revision-checked save.
 - The assistant cannot access authentication records, credentials, the filesystem, shell commands, or raw database queries.

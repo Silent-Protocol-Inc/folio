@@ -133,8 +133,9 @@ function update(mutate,message,close=true) {
  return save(next,message,close);
 }
 const pages = [['overview','Overview','dashboard'],['transactions','Transactions','transaction'],['budgets','Budgets','budget'],['debts','Debts','debt'],['subscriptions','Subscriptions','subscription'],['goals','Savings goals','goal'],['currency','Converter','currency'],['investments','Investments','investment'],['tax','SPT Coretax','calendar']];
+pages.push(['home','Folio','home']);
 const pageMap=new Map(pages.map(item=>[item[0],item]));
-const route=()=>pageMap.has(location.hash.slice(1))?location.hash.slice(1):'overview';
+const route=()=>pageMap.has(location.hash.slice(1))?location.hash.slice(1):'home';
 const button=(action,label,symbol='',style='btn',attrs='')=>'<button type="button" class="'+style+'" data-action="'+action+'" '+attrs+'>'+(symbol?icon(symbol):'')+safe(label)+'</button>';
 const iconButton=(action,label,symbol,attrs='')=>button(action,'',symbol,'btn icon-button','aria-label="'+safe(label)+'" title="'+safe(label)+'" '+attrs);
 const link=(page,label)=>'<a class="text-button" href="#'+page+'">'+safe(label)+icon('arrow')+'</a>';
@@ -394,18 +395,20 @@ async function convert(event) {
  conversionResult();
 }
 const modal=$('#dialog');
-const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments,tax:()=>'<div id="tax-root" class="tax"></div>'};
+const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments,tax:()=>'<div id="tax-root" class="tax"></div>',home:()=>'<div id="home-root" class="home"></div>'};
 let lastPage;
 function render() {
- const page=route(), mobile=[pages[0],pages[1],pages[3],pages[5]];
+ const page=route(), mobile=[pageMap.get('home'),pages[0],pages[1]];
+ document.body.classList.toggle('is-home',page==='home');
  const group=rows=>'<div class="nav-group">'+rows.map(item=>navLink(item)).join('')+'</div>';
- $('#navigation').innerHTML='<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
+ $('#navigation').innerHTML=group([pageMap.get('home')])+'<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
  $('#mobile-nav').innerHTML=mobile.map(item=>navLink(item,true)).join('')+button('more','More','more','side-link',mobile.some(item=>item[0]===page)?'':'aria-current="page"');
  $('#crumb').textContent=pageMap.get(page)[1];
  $('#bell-dot').hidden=!reminders().some(item=>daysAway(item.due)<=item.lead);
  $('#main').innerHTML='<div class="enter">'+content[page]()+'</div>';
  if(page==='currency')conversionResult();
  if(page==='tax')window.FolioTax?.mount($('#tax-root'));
+ if(page==='home')window.FolioHome?.mount($('#home-root'));
  if(page!==lastPage){scrollTo(0,0);lastPage=page;}
 }
 let doSubmit;
@@ -1019,7 +1022,7 @@ document.addEventListener('click',event=>{
   case 'assistant-apply':applyAssistant();break;
   case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
-  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[4],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
+  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[3],pages[4],pages[5],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;
   case 'delete':removeRecord(kind,id);break;
   case 'legacy-import':importLegacy();break;
@@ -1047,3 +1050,4 @@ document.addEventListener('click',event=>{
 });
 
 render();
+window.FolioApp={pages,icon,toast,settings,openModal,render,state:()=>state,apply(workspace,revision){state=workspace;window.Folio.revision=revision;}};

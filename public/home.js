@@ -1,0 +1,242 @@
+/*
+ * Home (#home): chat with the Folio agent. Drawer with pages and chats, suggestion stack, composer with voice input.
+ * Loaded by auth.js after app.js; app.js renders <div id="home-root"> and calls window.FolioHome.mount().
+ * Server: /api/agent/* (server/agent.js). Motion: critically damped springs, interruptible, reduced-motion aware.
+ */
+(()=>{
+const F=window.Folio, A=()=>window.FolioApp;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+const ICON={menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 6 6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+ compose:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',search:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ mem:'<path d="M7 4h10v17l-5-3.5L7 21z"/>',
+ trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
+const svg=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';
+
+const PERSONAS=[
+ {id:'fio',name:'Fio',tag:'Signature · Gen Z money bestie',hello:['ok bestie, what did we buy','spill. income? expense? a crime?','your wallet called. it misses you']},
+ {id:'boss',name:'The Boss',tag:'Calm, strategic, flat cap energy',hello:['Sit down. Tell me about the money.','Every rupiah has a place. Where did this one go?','The ledger is open.']},
+ {id:'latenight',name:'Late Night',tag:'Absurd talk-show host',hello:['Welcome back to the show! Tonight: your finances.','Folks, what are we logging tonight?','Our first guest: your bank balance.']},
+ {id:'millennial',name:'Millennial',tag:'Burnt out, still budgeting',hello:['ok, deep breath. what are we tracking?','no judgement. ok, a little judgement.','iced coffee in hand. go.']},
+ {id:'butler',name:'The Butler',tag:'Impeccably dry, British',hello:['Good day. How may I tidy your accounts?','The ledger awaits your instruction.','Shall we account for today\'s indulgences?']}];
+const persona=()=>PERSONAS.find(p=>p.id===localStorage.getItem('folio-persona'))||PERSONAS[0];
+let root=null, chatId=null, messages=[], chats=[], sending=false, draft='', cardAt=0, listening=null, chatFilter='';
+
+// ---------- spring (critically damped, interruptible from the live value) ----------
+function spring(from,to,velocity,onFrame,{response=.38}={}){
+ const w=2*Math.PI/response;let x=from-to,v=velocity,last=performance.now(),id;
+ const done=new Promise(resolve=>{
+  const step=now=>{const dt=Math.min(.032,(now-last)/1000);last=now;
+   const a=-w*w*x-2*w*v;v+=a*dt;x+=v*dt;onFrame(to+x);
+   if(Math.abs(x)<.4&&Math.abs(v)<4){onFrame(to);resolve();}else id=requestAnimationFrame(step);};
+  if(reduced()){onFrame(to);resolve();}else id=requestAnimationFrame(step);
+ });
+ return {done,stop:()=>cancelAnimationFrame(id)};
+}
+const project=(v,d=.998)=>v/1000*d/(1-d);
+
+// ---------- theme ----------
+const theme={get:()=>document.documentElement.dataset.theme==='light'?'light':'dark',
+ set(t){document.documentElement.classList.add('theme-fade');document.documentElement.dataset.theme=t;localStorage.setItem('folio-theme',t);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',t==='light'?'#f7f7f7':'#000000');setTimeout(()=>document.documentElement.classList.remove('theme-fade'),400);}};
+
+// ---------- drawer ----------
+let drawer, scrim, drawerX=0, anim=null;
+function ensureDrawer(){
+ if(drawer)return;
+ scrim=Object.assign(document.createElement('div'),{className:'drawer-scrim',hidden:true});
+ drawer=Object.assign(document.createElement('aside'),{className:'drawer',hidden:true});
+ drawer.setAttribute('role','dialog');drawer.setAttribute('aria-modal','true');drawer.setAttribute('aria-label','Folio menu');
+ document.body.append(scrim,drawer);
+ scrim.addEventListener('click',closeDrawer);
+ drawer.addEventListener('click',onClick);
+ drawer.addEventListener('input',e=>{if(e.target.id==='chat-filter'){chatFilter=e.target.value;drawerChats();}});
+ drawer.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
+ let start=null;
+ drawer.addEventListener('pointerdown',e=>{if(e.target.closest('input,button,a')&&e.pointerType==='mouse')return;anim?.stop();start={x:e.clientX,y:e.clientY,base:drawerX,hist:[[e.clientX,e.timeStamp]],dragging:false,id:e.pointerId};});
+ drawer.addEventListener('pointermove',e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(!start.dragging){if(Math.abs(dx)<10||Math.abs(dy)>Math.abs(dx)){if(Math.abs(dy)>10)start=null;return;}start.dragging=true;drawer.setPointerCapture(start.id);}
+  const w=drawer.offsetWidth;let x=start.base+dx;if(x>0)x=x*.25/(1+x/w);setDrawer(Math.max(-w,x));start.hist.push([e.clientX,e.timeStamp]);if(start.hist.length>5)start.hist.shift();});
+ const end=()=>{if(!start)return;const s=start;start=null;if(!s.dragging)return;
+  const [a,b]=[s.hist[0],s.hist[s.hist.length-1]],v=b[1]>a[1]?(b[0]-a[0])/((b[1]-a[1])/1000):0;
+  const w=drawer.offsetWidth;drawerX+project(v)<-w/2?closeDrawer(v):animateDrawer(0,v);};
+ drawer.addEventListener('pointerup',end);drawer.addEventListener('pointercancel',end);
+}
+function setDrawer(x){drawerX=x;const w=drawer.offsetWidth||320;drawer.style.transform=`translate3d(${x}px,0,0)`;scrim.style.opacity=String(Math.max(0,1+x/w));}
+function animateDrawer(to,v=0){anim?.stop();anim=spring(drawerX,to,v,setDrawer);return anim.done;}
+async function openDrawer(){
+ ensureDrawer();renderDrawer();drawer.hidden=false;scrim.hidden=false;document.querySelector('.shell')?.setAttribute('inert','');
+ setDrawer(-drawer.offsetWidth);await new Promise(requestAnimationFrame);animateDrawer(0);
+ drawer.querySelector('a,button')?.focus({preventScroll:true});
+ loadChats();
+}
+async function closeDrawer(v=0){
+ if(!drawer||drawer.hidden)return;document.querySelector('.shell')?.removeAttribute('inert');
+ const w=drawer.offsetWidth;await animateDrawer(-w,typeof v==='number'?v:0);
+ if(drawerX<=-w+1){drawer.hidden=true;scrim.hidden=true;}
+ root?.querySelector('[data-act=menu]')?.focus({preventScroll:true});
+}
+function renderDrawer(){
+ const pages=A().pages.filter(p=>p[0]!=='home'), page=location.hash.slice(1)||'home';
+ drawer.innerHTML=`<nav class="drawer-nav" aria-label="Pages"><a href="#home" class="drawer-link"${page==='home'?' aria-current="page"':''}><img src="mark.svg" alt="" width="26" height="26">Folio</a>
+  ${pages.map(([id,name,sym])=>`<a href="#${id}" class="drawer-link"${page===id?' aria-current="page"':''}>${A().icon(sym)}${esc(name)}</a>`).join('')}</nav>
+  <section class="drawer-chats" aria-labelledby="chats-h"><h2 id="chats-h">Chats</h2><label class="drawer-search">${svg('search')}<input id="chat-filter" type="search" placeholder="Search chats" aria-label="Search chats" value="${esc(chatFilter)}"></label><ul id="chat-list"></ul></section>
+  <div class="drawer-foot"><button type="button" class="pill-new" data-act="new">${svg('compose')}New</button><div class="drawer-tools">
+  <button type="button" class="round" data-act="theme" aria-label="Switch to ${theme.get()==='light'?'dark':'light'} mode">${svg(theme.get()==='light'?'moon':'sun')}</button>
+  <button type="button" class="round" data-act="memory" aria-label="What Folio remembers">${svg('mem')}</button>
+  <button type="button" class="round" data-act="settings" aria-label="Settings">${svg('gear')}</button></div></div>`;
+ drawerChats();
+}
+function drawerChats(){
+ const list=drawer?.querySelector('#chat-list');if(!list)return;
+ const q=chatFilter.trim().toLowerCase(), rows=chats.filter(c=>!q||c.title.toLowerCase().includes(q));
+ list.innerHTML=rows.length?rows.map(c=>`<li><button type="button" class="chat-link" data-act="open-chat" data-id="${c.id}"${c.id===chatId?' aria-current="true"':''}>${esc(c.title)}</button></li>`).join(''):`<li class="drawer-empty">${chats.length?'No chat matches.':'Your chats appear here.'}</li>`;
+}
+async function loadChats(){try{chats=(await F.api('agent/chats')).chats;drawerChats();}catch{}}
+
+// ---------- suggestions ----------
+function suggestions(){
+ const s=A().state(), out=[], day=new Date().toISOString().slice(0,10), month=day.slice(0,7);
+ const away=d=>Math.round((Date.parse(d)-Date.parse(day))/864e5);
+ const spent=c=>(s.transactions??[]).filter(t=>t.type==='expense'&&!t.balanceAdjustment&&t.date.startsWith(month)&&t.category===c).reduce((n,t)=>n+t.amount*(t.rate||1),0);
+ for(const b of s.budgets??[]){const used=spent(b.category);if(used>b.amount*(b.rate||1)*.9)out.push({icon:'budget',title:b.title+' budget '+(used>b.amount*(b.rate||1)?'is over':'is almost gone'),text:'Ask Folio where it went and what to trim.',ask:'Why is my '+b.title+' budget '+(used>b.amount*(b.rate||1)?'over':'almost used up')+' this month?'});}
+ for(const d of s.debts??[]){if(d.due&&away(d.due)>=0&&away(d.due)<=7)out.push({icon:'debt',title:d.title+' is due '+(away(d.due)?'in '+away(d.due)+' days':'today'),text:'Record a payment when it goes out.',ask:'I paid my '+d.title+' debt today'});}
+ const soon=(s.subscriptions??[]).filter(x=>x.status==='active'&&x.due).sort((a,b)=>a.due<b.due?-1:1)[0];
+ if(soon)out.push({icon:'subscription',title:'Pay '+soon.title,text:'Due '+soon.due+'. Log it and move the next due date.',ask:'I paid my '+soon.title+' subscription today'});
+ const acc=(s.accounts??[])[0];
+ out.push({icon:'transaction',title:'Log a purchase',text:'Say what you bought and Folio files it'+(acc?' under '+acc.name:'')+'.',ask:'I spent Rp 50.000 on lunch'+(acc?' from '+acc.name:'')});
+ out.push({icon:'dashboard',title:'How am I doing this month?',text:'Income, spending and what changed.',ask:'How much did I spend this month compared with last month?'});
+ if(!(s.goals??[]).length)out.push({icon:'goal',title:'Start a savings goal',text:'Name it, set a target and a date.',ask:'Create a goal: emergency fund Rp 30.000.000 by December'});
+ else out.push({icon:'budget',title:'Set a budget',text:'Cap a category for the month.',ask:'Set a monthly food budget of Rp 2.000.000'});
+ return out;
+}
+
+// ---------- render ----------
+function greeting(){
+ const h=new Date().getHours(), raw=(F.user?.name||F.user?.email||document.getElementById('account-name')?.textContent||'').split(/[@\s.]/)[0], name=raw&&raw[0].toUpperCase()+raw.slice(1);
+ const part=h<11?'Morning':h<15?'Afternoon':h<19?'Evening':'Hi again';
+ return part+(name?', '+name:'');
+}
+const changeText=c=>({add:'Added',update:'Updated',append:'Recorded',delete:'Delete',settings:'Updated settings'}[c.op]||c.op)+(c.label?' '+c.label:'')+(c.collection?' · '+c.collection.replace(/s$/,'').replace(/([A-Z])/g,' $1').toLowerCase():'');
+function messageHtml(m,i){
+ if(m.role==='user')return `<li class="msg user" style="--i:${i}"><p>${esc(m.text)}</p></li>`;
+ const meta=m.meta||{}, page=meta.page&&A().pages.find(p=>p[0]===meta.page);
+ const changes=meta.changes?.length?`<ul class="msg-changes">${meta.changes.map(c=>`<li>${esc(changeText(c))}</li>`).join('')}</ul>`:'';
+ const status={applied:`<span class="msg-state ok">${A().icon('check')}Done</span><button type="button" class="msg-btn" data-act="undo" data-id="${m.id}">Undo</button>`,
+  pending:`<span class="msg-state warn">Needs your OK</span><button type="button" class="msg-btn danger" data-act="confirm" data-id="${m.id}">Delete</button><button type="button" class="msg-btn" data-act="cancel" data-id="${m.id}">Keep</button>`,
+  undone:'<span class="msg-state">Undone</span>',cancelled:'<span class="msg-state">Kept, nothing deleted</span>',rejected:'',error:''}[meta.status]??'';
+ const mem=meta.memory?.filter(x=>x.op==='remember').map(x=>`<li>${svg('mem')}Remembered: ${esc(x.label)}</li>`).join('');
+ return `<li class="msg bot" style="--i:${i}"><img class="msg-mark" src="mark.svg" alt="" width="22" height="22"><div class="msg-body"><p>${esc(m.text)}</p>${changes}${mem?`<ul class="msg-memory">${mem}</ul>`:''}
+  ${status||page?`<div class="msg-actions">${status}${page?`<a class="msg-btn" href="#${page[0]}">Open ${esc(page[1])}</a>`:''}</div>`:''}${meta.provider?`<small class="msg-via">${esc(meta.provider)}</small>`:''}</div></li>`;
+}
+function render(){
+ if(!root?.isConnected)return;
+ const cards=suggestions(), empty=!messages.length;
+ root.innerHTML=`<div class="home-top"><button type="button" class="round" data-act="menu" aria-label="Open menu">${svg('menu')}</button><button type="button" class="persona-chip" data-act="persona" aria-haspopup="true" aria-expanded="false">${esc(persona().name)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button><button type="button" class="round" data-act="new" aria-label="New chat">${svg('compose')}</button></div>
+ ${empty?`<section class="home-hello" aria-labelledby="hello-h"><img src="mark.svg" alt="" width="44" height="44" class="hello-mark"><h1 id="hello-h">${esc(greeting())}</h1><p class="hello-sub">${esc(persona().hello[new Date().getDate()%3])}</p>
+  <div class="stack" role="group" aria-roledescription="carousel" aria-label="Suggestions">${cards.map((c,i)=>`<button type="button" class="stack-card" data-act="suggest" data-ask="${esc(c.ask)}" data-n="${(i-cardAt+cards.length)%cards.length}" aria-hidden="${i===cardAt%cards.length?'false':'true'}" tabindex="${i===cardAt%cards.length?0:-1}">
+   <span class="stack-ico">${A().icon(c.icon)}</span><span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></button>`).join('')}</div>
+  <p class="stack-hint" aria-live="polite">${cardAt%cards.length+1} of ${cards.length} · swipe for more</p></section>`
+ :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map(messageHtml).join('')}${sending?'<li class="msg bot typing" aria-label="Folio is thinking"><img class="msg-mark" src="mark.svg" alt="" width="22" height="22"><span class="dots"><i></i><i></i><i></i></span></li>':''}</ol>`}
+ <form class="composer" data-act="send-form"><button type="button" class="round soft" data-act="quick" aria-label="Quick actions" aria-expanded="false">${svg('plus')}</button>
+  <label class="sr-only" for="ask">Message Folio</label><textarea id="ask" rows="1" placeholder="Ask Folio anything" enterkeyhint="send" autocomplete="off">${esc(draft)}</textarea>
+  <button type="${draft.trim()?'submit':'button'}" class="round ${draft.trim()?'solid':'soft'}" data-act="${draft.trim()?'send':'mic'}" aria-label="${draft.trim()?'Send':'Speak'}"${!draft.trim()&&!speech()?' hidden':''}${listening?' aria-pressed="true"':''}>${svg(draft.trim()?'send':'mic')}</button></form>
+ <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" hidden>${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>`;
+ bindStack();sizeInput();
+ if(!empty)requestAnimationFrame(()=>scrollTo({top:document.body.scrollHeight,behavior:reduced()?'auto':'smooth'}));
+}
+const speech=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
+function sizeInput(){const t=root.querySelector('#ask');if(t){t.style.height='auto';t.style.height=Math.min(160,t.scrollHeight)+'px';}}
+
+// swipeable suggestion stack: 1:1 drag, velocity projection decides next/back, spring home otherwise
+function bindStack(){
+ const stack=root.querySelector('.stack');if(!stack)return;
+ let s=null;
+ stack.addEventListener('pointerdown',e=>{const card=e.target.closest('.stack-card[data-n="0"]');if(!card)return;s={card,x:e.clientX,hist:[[e.clientX,e.timeStamp]],moved:false};});
+ stack.addEventListener('pointermove',e=>{if(!s)return;const dx=e.clientX-s.x;if(!s.moved&&Math.abs(dx)<10)return;if(!s.moved){s.moved=true;s.card.setPointerCapture(e.pointerId);s.card.classList.add('dragging');}
+  s.card.style.transform=`translate3d(${dx}px,0,0) rotate(${dx/40}deg)`;s.hist.push([e.clientX,e.timeStamp]);if(s.hist.length>5)s.hist.shift();});
+ const end=async e=>{if(!s)return;const {card,moved,hist}=s,dx=e.clientX-s.x;s=null;if(!moved)return;card.classList.remove('dragging');
+  card.dataset.dragged='1';setTimeout(()=>delete card.dataset.dragged,50);
+  const [a,b]=[hist[0],hist[hist.length-1]],v=b[1]>a[1]?(b[0]-a[0])/((b[1]-a[1])/1000):0, w=card.offsetWidth, land=dx+project(v);
+  const set=x=>card.style.transform=`translate3d(${x}px,0,0) rotate(${x/40}deg)`;
+  if(Math.abs(land)>w/2){await spring(dx,Math.sign(land)*w*1.3,v,set,{response:.3}).done;cardAt=(cardAt+1)%suggestions().length;render();}
+  else spring(dx,0,v,set).done.then(()=>card.style.transform='');};
+ stack.addEventListener('pointerup',end);stack.addEventListener('pointercancel',end);
+ stack.addEventListener('keydown',e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){const n=suggestions().length;cardAt=(cardAt+(e.key==='ArrowRight'?1:n-1))%n;render();root.querySelector('.stack-card[data-n="0"]')?.focus();}});
+}
+
+// ---------- actions ----------
+async function send(text){
+ text=text.trim();if(!text||sending)return;
+ messages.push({role:'user',text});draft='';sending=true;render();
+ try{
+  const r=await F.api('agent',{message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id});
+  chatId=r.chatId;
+  if(r.workspace)A().apply(r.workspace,r.revision);
+  messages.push(r.message??{role:'assistant',text:r.reply,meta:{status:'error'}});
+  if(r.message?.meta?.status==='applied')haptic();
+ }catch(e){messages.push({role:'assistant',text:e.status===409?'Your workspace changed in another window. Reload Folio, then ask again.':e.message||'Folio could not answer just now.',meta:{status:'error'}});}
+ sending=false;render();root.querySelector('#ask')?.focus({preventScroll:true});loadChats();
+}
+const haptic=()=>{try{navigator.vibrate?.(10);}catch{}};
+async function act(id,kind){
+ try{const r=await F.api('agent/messages/'+id+'/'+kind,{});
+  const m=messages.find(x=>x.id===id);if(m)m.meta=r.meta;
+  if(r.workspace)A().apply(r.workspace,r.revision);else if(r.revision)F.revision=r.revision;
+  A().toast(kind==='undo'?'Change undone.':kind==='confirm'?'Deleted.':'Nothing was deleted.');
+ }catch(e){A().toast(e.message||'That did not work.');}
+ render();
+}
+async function openChat(id){
+ try{messages=(await F.api('agent/chats/'+id)).messages;chatId=id;}catch(e){A().toast(e.message);}
+ await closeDrawer();if(location.hash!=='#home')location.hash='#home';else render();
+}
+function newChat(){chatId=null;messages=[];draft='';closeDrawer();if(location.hash!=='#home')location.hash='#home';else render();root?.querySelector('#ask')?.focus();}
+function listen(){
+ const R=speech();if(!R)return;
+ if(listening){listening.stop();return;}
+ listening=new R();listening.lang=navigator.language||'id-ID';listening.interimResults=true;
+ listening.onresult=e=>{draft=[...e.results].map(r=>r[0].transcript).join('');const t=root.querySelector('#ask');if(t){t.value=draft;sizeInput();}};
+ listening.onend=()=>{listening=null;render();};listening.onerror=()=>{listening=null;A().toast('Voice input is not available here.');};
+ listening.start();render();
+}
+function onClick(e){
+ const b=e.target.closest('[data-act]');if(!b)return;
+ const a=b.dataset.act;
+ if(a==='menu')return openDrawer();
+ if(a==='new')return newChat();
+ if(a==='open-chat')return openChat(b.dataset.id);
+ if(a==='theme'){theme.set(theme.get()==='light'?'dark':'light');return renderDrawer();}
+ if(a==='settings'){closeDrawer();return A().settings();}
+ if(a==='memory'){closeDrawer();return showMemory();}
+ if(a==='forget')return F.api('agent/memory/'+b.dataset.id,{},'DELETE').then(showMemory).catch(e=>A().toast(e.message));
+ if(a==='suggest'){if(b.dataset.dragged)return;return send(b.dataset.ask);}
+ if(a==='mic')return listen();
+ if(a==='persona'){const m=root.querySelector('#persona-menu');m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden));if(!m.hidden)m.querySelector('[aria-checked=true]')?.focus();return;}
+ if(a==='pick-persona'){localStorage.setItem('folio-persona',b.dataset.id);render();A().toast(persona().name+' is on.');return;}
+ if(a==='quick'){const q=root.querySelector('#quick');q.hidden=!q.hidden;b.setAttribute('aria-expanded',String(!q.hidden));if(!q.hidden)q.querySelector('button')?.focus();return;}
+ if(a==='prefill'){draft=b.dataset.text;render();const t=root.querySelector('#ask');t.focus();const at=draft.indexOf('  ');t.setSelectionRange(at<0?draft.length:at+1,at<0?draft.length:at+1);return;}
+ if(['undo','confirm','cancel'].includes(a))return act(b.dataset.id,a);
+ if(b.closest('.drawer')&&b.matches('a'))closeDrawer();
+}
+
+async function showMemory(){
+ let rows=[];try{rows=(await F.api('agent/memory')).memory;}catch(e){return A().toast(e.message);}
+ A().openModal('What Folio remembers','<p class="form-note">Facts from your chats that Folio uses to personalise answers. Tell Folio "forget …" or delete one here.</p>'+(rows.length?'<ul class="memory-list">'+rows.map(r=>`<li><span>${esc(r.text)}</span><button type="button" class="msg-btn" data-act="forget" data-id="${r.id}">Delete</button></li>`).join('')+'</ul>':'<p class="empty">Nothing yet. Try "my salary lands in MyBCA on the 25th".</p>'));
+}
+document.getElementById('dialog')?.addEventListener('click',onClick);
+window.FolioHome={
+ mount(el){root=el;
+  el.addEventListener('click',onClick);
+  el.addEventListener('submit',e=>{e.preventDefault();send(root.querySelector('#ask').value);});
+  el.addEventListener('input',e=>{if(e.target.id!=='ask')return;const had=!!draft.trim();draft=e.target.value;sizeInput();if(had!==!!draft.trim()){const pos=e.target.selectionStart;render();const t=root.querySelector('#ask');t.focus();t.setSelectionRange(pos,pos);}});
+  el.addEventListener('keydown',e=>{if(e.target.id==='ask'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(e.target.value);}if(e.key==='Escape'){const q=root.querySelector('#quick');if(q&&!q.hidden){q.hidden=true;root.querySelector('[data-act=quick]')?.focus();}}});
+  render();
+ },
+ openDrawer, closeDrawer,
+};
+document.addEventListener('click',e=>{if(e.target.closest('[data-act=menu]')&&!root?.contains(e.target))openDrawer();});
+window.addEventListener('hashchange',()=>{if(drawer&&!drawer.hidden)closeDrawer();});
+})();

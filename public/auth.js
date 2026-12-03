@@ -8,6 +8,7 @@ import * as balance from './balance.js';
 import * as assets from './assets.js';
 import * as backup from './backup.js';
 import * as tax from './tax-registry.js';
+document.documentElement.dataset.theme=localStorage.getItem('folio-theme')==='light'?'light':'dark';
 
 const byId=id=>document.getElementById(id);
 const login=byId('login-form');
@@ -69,6 +70,8 @@ async function enter(session){
  await loadScript('/investments.js');
  await loadScript('/app.js');
  await loadScript('/tax.js');
+ await loadScript('/home.js');
+ if(!location.hash||location.hash==='#home')window.dispatchEvent(new HashChangeEvent('hashchange'));
  if(location.hash==='#tax')window.dispatchEvent(new HashChangeEvent('hashchange'));
  const name=shortenEmail(user.email);
  byId('account-name').textContent=name;

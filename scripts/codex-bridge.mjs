@@ -21,7 +21,7 @@ const server=createServer(async(request,response)=>{
   if(oversized)return;
   try {
    const parsed=JSON.parse(body);
-   if(typeof parsed.prompt!=='string'||!parsed.prompt||parsed.prompt.length>1_100_000||!['advice','assistant','tax'].includes(parsed.mode??'advice'))throw Error('Invalid prompt.');
+   if(typeof parsed.prompt!=='string'||!parsed.prompt||parsed.prompt.length>1_100_000||!['advice','assistant','tax','agent'].includes(parsed.mode??'advice'))throw Error('Invalid prompt.');
    if(parsed.mode==='tax'&&!(Array.isArray(parsed.files)&&parsed.files.length===1))throw Error('Invalid files.');
    const result=await runCodex(parsed.prompt,parsed.mode??'advice',parsed.files);
    response.writeHead(200,{'content-type':'application/json','content-length':Buffer.byteLength(result)}).end(result);

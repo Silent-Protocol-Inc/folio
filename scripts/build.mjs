@@ -15,7 +15,7 @@ await Promise.all([
     const result=await build({entryPoints:['public/auth.js'],bundle:true,write:false,format:'iife',target:'es2022',minify:true});
     return {contents:result.outputFiles[0].text,loader:'text'};
    });
-   plugin.onLoad({filter:/\/public\/(app|investments|tax)\.js$/},async({path})=>{
+   plugin.onLoad({filter:/\/public\/(app|investments|tax|home)\.js$/},async({path})=>{
     const {readFile}=await import('node:fs/promises');
     return {contents:await readFile(path,'utf8'),loader:'text'};
    });

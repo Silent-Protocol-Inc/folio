@@ -145,6 +145,17 @@ All routes need a signed-in session and are scoped to that account. Without `FOL
 | `GET /api/tax/documents/:id` / `DELETE` | owner-only file download / delete |
 | `POST /api/tax/documents/:id/extract` | `{again}`; reads the document with Codex, returns sanitized suggestions; cached |
 
+## Agent (home chat)
+
+| Route | Purpose |
+|---|---|
+| `POST /api/agent` | `{message, revision, chatId?, persona?, timeZone?}`; returns `{chatId, message, workspace?, revision}` |
+| `GET /api/agent/chats` / `GET`, `DELETE /api/agent/chats/:id` | chat list, one chat's messages, delete a chat |
+| `POST /api/agent/messages/:id/confirm` · `/cancel` · `/undo` | apply or drop a held delete; undo an applied change |
+| `GET /api/agent/memory` / `DELETE /api/agent/memory/:id` | saved memory |
+
+See [AGENT.md](AGENT.md).
+
 ## Static files
 
 `GET /` (the app), `/auth.js`, `/app.js`, `/investments.js`, `/style.css`, `/geist.woff2`, `/folio-art.webp`, `/mark.svg`, `/manifest.webmanifest`, `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png`, `/icon-192.png`, `/icon-512.png`, `/favicon.ico`. Icons and the manifest are cacheable for a day; everything else is `no-store`. Every other path returns `404`.

@@ -1,0 +1,35 @@
+# Folio agent (home chat)
+
+The home page (`#home`) is a chat with Folio. Tell it what happened ("add salary Rp 10.000.000 to MyBCA",
+"paid Spotify with GoPay", "set a food budget of Rp 2.000.000") and it changes the workspace for you.
+
+## How it works
+
+- `POST /api/agent` sends the message, the workspace revision, the persona and the browser time zone.
+- The server builds a compact view of the workspace (every record, the latest 80 transactions), the last 8 chat
+  messages and the saved memory, and asks Codex (`FOLIO_CODEX_MODEL`, default `gpt-5.6-luna`, low reasoning).
+  If Codex is not configured, fails or returns unusable JSON, it asks Claude (`FOLIO_CLAUDE_MODEL`, default
+  `claude-haiku-5-5`, needs `FOLIO_ANTHROPIC_API_KEY`).
+- The model returns a reply and a list of operations (`add`, `update`, `append`, `delete`, `settings`,
+  `remember`, `forget`). `server/agent.js` applies them to a copy, fills defaults, resolves account names and
+  checks the result with `admissibleWorkspace()` before saving with the revision check.
+- Adds and updates apply at once and can be undone from the chat while nothing else has changed since.
+  Deletes are held until you tap Delete.
+- Accounts, passwords, passkeys and sessions live outside the workspace, so the agent cannot reach them.
+
+## Personas
+
+Fio (signature), The Boss, Late Night, Millennial and The Butler. Each is an original character; the persona
+changes only the tone. The choice is stored in the browser.
+
+## Memory
+
+The agent saves short lasting facts (payday, which account salary lands in, goals) in `folio_agent_memory`,
+per account, and reads them on every request. Text that looks like a password, PIN, OTP or card number is
+never stored. See and delete them from the drawer (bookmark icon) or say "forget …".
+
+## Data
+
+Chats and messages are stored per account in `folio_chats` and `folio_chat_messages`
+(`drizzle/0003_folio_chats.sql`). An undo snapshot of the previous workspace is kept in the message row and
+is never sent to the browser. Deleting the account deletes its chats and memory.

@@ -174,7 +174,7 @@ function messageHtml(m,i){
   undone:'<span class="msg-state">Undone</span>',cancelled:'<span class="msg-state">Kept, nothing deleted</span>',rejected:'',error:''}[meta.status]??'';
  const mem=meta.memory?.filter(x=>x.op==='remember').map(x=>`<li>${svg('mem')}Remembered: ${esc(x.label)}</li>`).join('');
  return `<li class="msg bot${m.fresh?' fresh':''}"><div class="msg-body">${parts(m.text).map((t,k,a)=>`<div class="bubble" style="--k:${k}"><div class="md${t.length>700&&!m.fresh?' clamp':''}">${md(t)}</div>${t.length>700&&!m.fresh?'<button type="button" class="show-more" data-act="more">Show more</button>':''}${k===a.length-1?changes:''}</div>`).join('')}${mem?`<ul class="msg-memory">${mem}</ul>`:''}
-  ${status||page?`<div class="msg-actions">${status}${page?`<a class="msg-btn" href="#${page[0]}">Open ${esc(page[1])}</a>`:''}</div>`:''}${meta.provider?`<small class="msg-via">${esc(meta.provider)}</small>`:''}</div></li>`;
+  ${status||page?`<div class="msg-actions">${status}${page?`<a class="msg-btn" href="#${page[0]}">Open ${esc(page[1])}</a>`:''}</div>`:''}${meta.provider?`<small class="msg-via">${esc(meta.provider)}${meta.skills?.length?' · '+meta.skills.map(esc).join(', '):''}</small>`:''}</div></li>`;
 }
 function render(){
  if(!root?.isConnected)return;
@@ -342,8 +342,21 @@ async function showMemory(){
  A().openModal('What Folio remembers','<p class="form-note">Facts from your chats that Folio uses to personalise answers. Tell Folio "forget …" or delete one here.</p>'+(rows.length?'<ul class="memory-list">'+rows.map(r=>`<li><span>${esc(r.text)}</span><button type="button" class="msg-btn" data-act="forget" data-id="${r.id}">Delete</button></li>`).join('')+'</ul>':'<p class="empty">Nothing yet. Try "my salary lands in MyBCA on the 25th".</p>'));
 }
 document.getElementById('dialog')?.addEventListener('click',onClick);
+// Chats live on the server, so every device opens where the last one left off; returning to the app picks up
+// messages sent from another device. New chat in the drawer still starts fresh.
+let resumed=false;
+async function resume(){
+ if(sending||draft.trim())return;
+ try{
+  if(!chatId){const list=(await F.api('agent/chats')).chats;chats=list;if(!list.length)return;chatId=list[0].id;}
+  const id=chatId,m=(await F.api('agent/chats/'+id)).messages;
+  if(id!==chatId||sending)return;
+  if(m.length!==messages.length||m.at(-1)?.id!==messages.at(-1)?.id){messages=m;if(root?.isConnected)render();}
+ }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&root?.isConnected)resume();});
 window.FolioHome={
- mount(el){root=el;
+ mount(el){root=el;if(!resumed){resumed=true;resume();}
   el.addEventListener('click',onClick);
   el.addEventListener('submit',e=>{e.preventDefault();send(root.querySelector('#ask').value);});
   el.addEventListener('input',e=>{if(e.target.id!=='ask')return;const had=!!draft.trim();draft=e.target.value;sizeInput();if(had!==!!draft.trim()){const pos=e.target.selectionStart;render();const t=root.querySelector('#ask');t.focus();t.setSelectionRange(pos,pos);}});

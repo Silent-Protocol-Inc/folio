@@ -407,3 +407,5 @@ body.is-home main{padding-top:0}
 body.is-home .quick{bottom:auto}
 .quick-file:focus-visible,.quick-item:focus-visible{outline:2px solid var(--brand);outline-offset:0}
 .quick{background:color-mix(in srgb,var(--panel2) 90%,transparent);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8)}
+/* Header clears the status bar with room to spare (owner screenshot: buttons sat on the status-bar line). */
+.home-top{padding-top:calc(max(10px,env(safe-area-inset-top)) + 14px)}

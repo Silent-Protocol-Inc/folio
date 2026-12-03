@@ -126,3 +126,20 @@ test('api: with Accept: application/x-ndjson the answer streams status lines the
  const done = lines.at(-1); assert.equal(done.type, 'done'); assert.equal(done.message.meta.status, 'applied');
  revision = done.revision;
 });
+
+test('skills: messages route to at most two Open Accountant playbooks, adapted to Folio', async () => {
+ const { pickSkills, skillPrompt } = await import('../server/skills/index.js');
+ assert.deepEqual(pickSkills('cara lunasin hutang paylater sama cicilan motor'), ['debt-payoff']);
+ assert.deepEqual(pickSkills('hi'), []);
+ assert.ok(pickSkills('budget and subscription and debt and goal').length <= 2);
+ const p = skillPrompt(['debt-payoff']);
+ assert.match(p, /Workspace JSON below is your only data source/); assert.doesNotMatch(p, /## Wilson Tools Used/);
+});
+
+test('debt drift: balance -> amount, lender -> source, interest and minimum kept in the note', () => {
+ const r = applyOps(base(), [{ op: 'add', collection: 'debts', record: { name: 'Cicilan motor', lender: 'Adira', balance: 18000000, dueDate: '2026-12-25', interestRate: 1.5, interestPeriod: 'monthly', minimumPayment: 1200000 } }], '2026-12-04');
+ const d = r.next.debts.at(-1);
+ assert.equal(d.amount, 18000000); assert.equal(d.source, 'Adira'); assert.equal(d.due, '2026-12-25');
+ assert.match(d.note, /interest % 1\.5/); assert.match(d.note, /minimum 1200000/); assert.equal(d.balance, undefined);
+ assert.ok(admissibleWorkspace(r.next));
+});

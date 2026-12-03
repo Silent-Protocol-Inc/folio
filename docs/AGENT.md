@@ -48,3 +48,15 @@ is never sent to the browser. Deleting the account deletes its chats and memory.
 - The Claude CLI runs isolated from the host owner's Claude Code setup: `--setting-sources ''`,
   `--disable-slash-commands`, `--strict-mcp-config`, its own `--system-prompt`, cwd in a temp directory.
 - Not offered on purpose: shell, host files, connectors (mail, drive) and image generation.
+
+## Finance playbooks (Open Accountant skills)
+
+19 MIT-licensed skills from github.com/openaccountant/skills are vendored in `server/skills/openaccountant/`
+(LICENSE + NOTICE with the commit). `scripts/vendor-skills.mjs` turns them into `server/skills/openaccountant.js`.
+`pickSkills(message)` routes each message by English/Indonesian keywords to at most two playbooks; `skillPrompt()`
+adds their Overview/Workflow/Notes to the prompt, with Wilson tools replaced by the workspace JSON, IDR money and
+no US tax rules. US-only skills (tax prep, 1099, state tax, mileage, sales tax) were left out. The reply's footer
+names the skills used.
+
+Debt field drift is mapped: `balance` -> `amount`, `lender`/`creditor` -> `source`; interest rate and minimum
+payment go into the debt's note so payoff plans can read them.

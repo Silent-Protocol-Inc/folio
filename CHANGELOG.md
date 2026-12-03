@@ -94,3 +94,6 @@ First open-source release.
 - Web Push reminders for bills and debts, home-screen badge, notification switch and Lock in the drawer.
 - 30-day sessions that renew when Folio opens.
 - Chat: streamed answers with live status, rich replies, glass header and + menu, proactive records, web search, attachments.
+- Agent uses Open Accountant finance playbooks (debt payoff, budgets, subscriptions, net worth and more).
+- Debts from chat keep amount, lender, interest and minimum.
+- Latest chat opens on every device; header sits lower under the status bar.

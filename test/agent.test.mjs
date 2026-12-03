@@ -91,3 +91,13 @@ test('api: memory keeps lasting facts, refuses secrets, and can be deleted', asy
  assert.equal((await call('/api/agent/memory/' + memory[0].id, { method: 'DELETE', body: {} })).status, 200);
  assert.equal((await (await call('/api/agent/memory')).json()).memory.length, 0);
 });
+
+test('api: a retried send with the same clientId is answered from storage, not applied twice', async () => {
+ const body = { message: 'add income salary rp 1 to mybca', revision, clientId: 'a1b2c3d4e5f6a7b8c9d0' };
+ const first = await (await call('/api/agent', { method: 'POST', body })).json();
+ const again = await (await call('/api/agent', { method: 'POST', body })).json();
+ assert.equal(again.message.id, first.message.id);
+ const ws = (await (await call('/api/workspace')).json()).workspace;
+ assert.equal(ws.transactions.filter(t => t.title === 'Salary').length, 1);
+ revision = again.revision;
+});

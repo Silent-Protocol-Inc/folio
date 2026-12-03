@@ -155,7 +155,7 @@ export async function agentApi(request, path, c) {
   const { db, session, env, json, fault, input, prepare, guardRate, tryLater } = c;
   const method = request.method, now = Math.floor(Date.now() / 1000);
   const owned = id => prepare(db, 'SELECT id,title FROM folio_chats WHERE id=? AND account_id=?', id, session.id).first();
-  const add = (chat, role, text, meta) => { const id = uid(); return prepare(db, 'INSERT INTO folio_chat_messages(id,chat_id,role,text,meta,created_at) VALUES(?,?,?,?,?,?)', id, chat, role, text, meta ? JSON.stringify(meta) : null, now).run().then(() => id); };
+  const add = (chat, role, text, meta, given) => { const id = given || uid(); return prepare(db, 'INSERT INTO folio_chat_messages(id,chat_id,role,text,meta,created_at) VALUES(?,?,?,?,?,?)', id, chat, role, text, meta ? JSON.stringify(meta) : null, now).run().then(() => id); };
   const workspace = () => prepare(db, 'SELECT workspace,revision FROM folio_accounts WHERE id=? AND auth_epoch=?', session.id, session.auth_epoch).first();
   const store = (next, revision) => prepare(db, 'UPDATE folio_accounts SET workspace=?,revision=revision+1 WHERE id=? AND revision=? AND auth_epoch=? RETURNING revision', JSON.stringify(next), session.id, revision, session.auth_epoch).first();
   const metaOf = async (messageId) => {
@@ -187,7 +187,18 @@ export async function agentApi(request, path, c) {
     return json({ messages: (rows.results ?? rows).map(r => ({ id: r.id, role: r.role, text: r.text, createdAt: r.createdAt, meta: publicMeta(r.meta ? JSON.parse(r.meta) : null) })) });
   }
   if (method === 'POST' && path === '/api/agent') {
-    const { message, chatId, revision, timeZone, persona } = await input(request, 8192);
+    const { message, chatId, revision, timeZone, persona, clientId } = await input(request, 8192);
+    const cid = typeof clientId === 'string' && /^[a-f0-9]{20}$/.test(clientId) ? clientId : null;
+    if (cid) {
+      // A retried send after a dropped connection: answer with what was already stored, never apply twice.
+      const seen = await prepare(db, 'SELECT m.chat_id, m.created_at FROM folio_chat_messages m JOIN folio_chats c ON c.id=m.chat_id WHERE m.id=? AND c.account_id=?', cid, session.id).first();
+      if (seen) {
+        const reply = await prepare(db, "SELECT id,role,text,meta FROM folio_chat_messages WHERE chat_id=? AND role='assistant' AND created_at>=? ORDER BY created_at, rowid LIMIT 1", seen.chat_id, seen.created_at).first();
+        const row = await workspace();
+        if (!reply) return fault('Folio is still working on that message. Try again in a moment.', 409);
+        return json({ chatId: seen.chat_id, message: { id: reply.id, role: 'assistant', text: reply.text, meta: publicMeta(reply.meta ? JSON.parse(reply.meta) : null) }, workspace: row?.workspace ? JSON.parse(row.workspace) : undefined, revision: row?.revision });
+      }
+    }
     if (typeof message !== 'string' || !message.trim() || message.length > 2000 || !Number.isSafeInteger(revision)) return fault('Type a message.');
     if (!await guardRate(request, db, 'agent', session.id, 30)) return tryLater();
     const row = await workspace();
@@ -199,7 +210,7 @@ export async function agentApi(request, path, c) {
     if (chatId && !chat) return fault('Not found.', 404);
     if (!chat) { chat = { id: uid() }; await prepare(db, 'INSERT INTO folio_chats(id,account_id,title,created_at,updated_at) VALUES(?,?,?,?,?)', chat.id, session.id, message.trim().slice(0, 60), now, now).run(); }
     const history = await prepare(db, 'SELECT role,text FROM (SELECT role,text,created_at,rowid FROM folio_chat_messages WHERE chat_id=? ORDER BY created_at DESC, rowid DESC LIMIT 8) ORDER BY created_at, rowid', chat.id).all();
-    await add(chat.id, 'user', message.trim());
+    await add(chat.id, 'user', message.trim(), null, cid);
     const day = today(timeZone);
     const memory = await memories();
     const prompt = rules + '\nPersona: ' + (PERSONAS[persona] || PERSONAS.fio) + '\nMemory: ' + JSON.stringify(memory.map(r => ({ id: r.id, text: r.text }))) + '\nToday: ' + day + '\nConversation so far: ' + JSON.stringify((history.results ?? history).map(h => [h.role, h.text.slice(0, 600)])) +

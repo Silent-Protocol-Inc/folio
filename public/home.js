@@ -13,6 +13,7 @@ const ICON={menu:'<path d="M4 8h16M4 16h11"/>',send:'<path d="M12 19V5M6 11l6-6 
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  mem:'<path d="M7 4h10v17l-5-3.5L7 21z"/>',
  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
+const MASCOT='<svg class="fio" viewBox="0 0 64 64" aria-hidden="true"><path class="fio-page" d="M14 8h26l12 12v30a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z"/><path class="fio-fold" d="M40 8v8a4 4 0 0 0 4 4h8z"/><g class="fio-eyes"><ellipse cx="23" cy="34" rx="3.2" ry="4.4"/><ellipse cx="37" cy="34" rx="3.2" ry="4.4"/></g></svg>';
 const svg=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';
 
 const PERSONAS=[
@@ -121,27 +122,27 @@ function greeting(){
 }
 const changeText=c=>({add:'Added',update:'Updated',append:'Recorded',delete:'Delete',settings:'Updated settings'}[c.op]||c.op)+(c.label?' '+c.label:'')+(c.collection?' · '+c.collection.replace(/s$/,'').replace(/([A-Z])/g,' $1').toLowerCase():'');
 function messageHtml(m,i){
- if(m.role==='user')return `<li class="msg user" style="--i:${i}"><p>${esc(m.text)}</p></li>`;
+ if(m.role==='user')return `<li class="msg user"><p>${esc(m.text)}</p>${m.failed?`<button type="button" class="msg-retry" data-act="retry" data-i="${i}">Not sent · Try again</button>`:messages[i+1]?.role==='assistant'&&i===lastUser()?'<small class="msg-seen">Seen</small>':''}</li>`;
  const meta=m.meta||{}, page=meta.page&&A().pages.find(p=>p[0]===meta.page);
  const changes=meta.changes?.length?`<ul class="msg-changes">${meta.changes.map(c=>`<li>${esc(changeText(c))}</li>`).join('')}</ul>`:'';
  const status={applied:`<span class="msg-state ok">${A().icon('check')}Done</span><button type="button" class="msg-btn" data-act="undo" data-id="${m.id}">Undo</button>`,
   pending:`<span class="msg-state warn">Needs your OK</span><button type="button" class="msg-btn danger" data-act="confirm" data-id="${m.id}">Delete</button><button type="button" class="msg-btn" data-act="cancel" data-id="${m.id}">Keep</button>`,
   undone:'<span class="msg-state">Undone</span>',cancelled:'<span class="msg-state">Kept, nothing deleted</span>',rejected:'',error:''}[meta.status]??'';
  const mem=meta.memory?.filter(x=>x.op==='remember').map(x=>`<li>${svg('mem')}Remembered: ${esc(x.label)}</li>`).join('');
- return `<li class="msg bot" style="--i:${i}"><img class="msg-mark" src="mark.svg" alt="" width="22" height="22"><div class="msg-body"><p>${esc(m.text)}</p>${changes}${mem?`<ul class="msg-memory">${mem}</ul>`:''}
+ return `<li class="msg bot"><div class="msg-body"><div class="bubble"><p class="${m.text.length>520?'clamp':''}">${esc(m.text)}</p>${m.text.length>520?'<button type="button" class="show-more" data-act="more">Show more</button>':''}${changes}</div>${mem?`<ul class="msg-memory">${mem}</ul>`:''}
   ${status||page?`<div class="msg-actions">${status}${page?`<a class="msg-btn" href="#${page[0]}">Open ${esc(page[1])}</a>`:''}</div>`:''}${meta.provider?`<small class="msg-via">${esc(meta.provider)}</small>`:''}</div></li>`;
 }
 function render(){
  if(!root?.isConnected)return;
  const cards=suggestions(), empty=!messages.length;
- root.innerHTML=`<div class="home-top"><button type="button" class="round" data-act="menu" aria-label="Open menu">${svg('menu')}</button><button type="button" class="persona-chip" data-act="persona" aria-haspopup="true" aria-expanded="false">${esc(persona().name)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button><button type="button" class="round" data-act="new" aria-label="New chat">${svg('compose')}</button></div>
+ root.innerHTML=`<div class="home-top"><button type="button" class="round" data-act="menu" aria-label="Open menu">${svg('menu')}</button><button type="button" class="persona-chip" data-act="persona" aria-haspopup="true" aria-expanded="false" aria-label="Personality: ${esc(persona().name)}. Change">${MASCOT}<span class="persona-name">${esc(persona().name)}</span></button><button type="button" class="round" data-act="new" aria-label="New chat">${svg('compose')}</button></div>
  ${empty?`<section class="home-hello" aria-labelledby="hello-h"><img src="mark.svg" alt="" width="44" height="44" class="hello-mark"><h1 id="hello-h">${esc(greeting())}</h1><p class="hello-sub">${esc(persona().hello[new Date().getDate()%3])}</p>
   <div class="stack" role="group" aria-roledescription="carousel" aria-label="Suggestions">${cards.map((c,i)=>`<button type="button" class="stack-card" data-act="suggest" data-ask="${esc(c.ask)}" data-n="${(i-cardAt+cards.length)%cards.length}" aria-hidden="${i===cardAt%cards.length?'false':'true'}" tabindex="${i===cardAt%cards.length?0:-1}">
    <span class="stack-ico">${A().icon(c.icon)}</span><span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></button>`).join('')}</div>
   <p class="stack-hint" aria-live="polite">${cardAt%cards.length+1} of ${cards.length} · swipe for more</p></section>`
- :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map(messageHtml).join('')}${sending?'<li class="msg bot typing" aria-label="Folio is thinking"><img class="msg-mark" src="mark.svg" alt="" width="22" height="22"><span class="dots"><i></i><i></i><i></i></span></li>':''}</ol>`}
+ :`<ol class="thread" aria-label="Conversation" aria-live="polite">${messages.map(messageHtml).join('')}${sending?'<li class="msg bot typing" aria-label="Folio is thinking"><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></li>':''}</ol>`}
  <form class="composer" data-act="send-form"><button type="button" class="round soft" data-act="quick" aria-label="Quick actions" aria-expanded="false">${svg('plus')}</button>
-  <label class="sr-only" for="ask">Message Folio</label><textarea id="ask" rows="1" placeholder="Ask Folio anything" enterkeyhint="send" autocomplete="off">${esc(draft)}</textarea>
+  <label class="sr-only" for="ask">Message Folio</label><textarea id="ask" rows="1" placeholder="Message ${esc(persona().name)}" enterkeyhint="send" autocomplete="off">${esc(draft)}</textarea>
   <button type="${draft.trim()?'submit':'button'}" class="round ${draft.trim()?'solid':'soft'}" data-act="${draft.trim()?'send':'mic'}" aria-label="${draft.trim()?'Send':'Speak'}"${!draft.trim()&&!speech()?' hidden':''}${listening?' aria-pressed="true"':''}>${svg(draft.trim()?'send':'mic')}</button></form>
  <div class="persona-menu" id="persona-menu" role="menu" hidden>${PERSONAS.map(p=>`<button type="button" role="menuitemradio" aria-checked="${p.id===persona().id}" class="persona-item" data-act="pick-persona" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.tag)}</small></button>`).join('')}</div><div class="quick" id="quick" hidden>${[['Expense','I spent Rp  on  from '],['Income','I received Rp  salary into '],['Pay subscription','I paid my  subscription today'],['New goal','Create a goal: '],['Budget','Set a monthly budget for  of Rp ']].map(([l,t])=>`<button type="button" class="quick-item" data-act="prefill" data-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>`;
  bindStack();sizeInput();
@@ -168,16 +169,27 @@ function bindStack(){
 }
 
 // ---------- actions ----------
-async function send(text){
+const lastUser=()=>messages.map(m=>m.role).lastIndexOf('user');
+const cid=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('');
+// Network drops retry with the same clientId; the server answers a repeat from storage instead of applying twice.
+async function post(body){
+ for(let attempt=0;;attempt++){
+  try{return await F.api('agent',body);}
+  catch(e){if(e.status||attempt>=2)throw e;await new Promise(r=>setTimeout(r,1200*(attempt+1)));}
+ }
+}
+async function send(text,retry){
  text=text.trim();if(!text||sending)return;
- messages.push({role:'user',text});draft='';sending=true;render();
+ const mine=retry??{role:'user',text,clientId:cid()};
+ if(retry)retry.failed=false;else messages.push(mine);
+ draft='';sending=true;render();
  try{
-  const r=await F.api('agent',{message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id});
+  const r=await post({message:text,chatId,revision:F.revision,timeZone:tz,persona:persona().id,clientId:mine.clientId});
   chatId=r.chatId;
   if(r.workspace)A().apply(r.workspace,r.revision);
   messages.push(r.message??{role:'assistant',text:r.reply,meta:{status:'error'}});
   if(r.message?.meta?.status==='applied')haptic();
- }catch(e){messages.push({role:'assistant',text:e.status===409?'Your workspace changed in another window. Reload Folio, then ask again.':e.message||'Folio could not answer just now.',meta:{status:'error'}});}
+ }catch(e){if(!e.status){mine.failed=true;}else messages.push({role:'assistant',text:e.status===409?'Your workspace changed in another window. Reload Folio, then ask again.':e.message||'Folio could not answer just now.',meta:{status:'error'}});}
  sending=false;render();root.querySelector('#ask')?.focus({preventScroll:true});loadChats();
 }
 const haptic=()=>{try{navigator.vibrate?.(10);}catch{}};
@@ -214,6 +226,8 @@ function onClick(e){
  if(a==='forget')return F.api('agent/memory/'+b.dataset.id,{},'DELETE').then(showMemory).catch(e=>A().toast(e.message));
  if(a==='suggest'){if(b.dataset.dragged)return;return send(b.dataset.ask);}
  if(a==='mic')return listen();
+ if(a==='retry'){const m=messages[Number(b.dataset.i)];return send(m.text,m);}
+ if(a==='more'){b.previousElementSibling.classList.remove('clamp');b.remove();return;}
  if(a==='persona'){const m=root.querySelector('#persona-menu');m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden));if(!m.hidden)m.querySelector('[aria-checked=true]')?.focus();return;}
  if(a==='pick-persona'){localStorage.setItem('folio-persona',b.dataset.id);render();A().toast(persona().name+' is on.');return;}
  if(a==='quick'){const q=root.querySelector('#quick');q.hidden=!q.hidden;b.setAttribute('aria-expanded',String(!q.hidden));if(!q.hidden)q.querySelector('button')?.focus();return;}

@@ -958,7 +958,15 @@ document.addEventListener('focusin',event=>{const point=chartTarget(event);if(po
 document.addEventListener('focusout',hidePoint);
 document.addEventListener('pointerover',event=>{const point=chartTarget(event);if(point&&event.pointerType!=='touch')showPoint(point);});
 document.addEventListener('pointerout',event=>{if(event.target!==document.activeElement)hidePoint(event);});
-window.addEventListener('hashchange',()=>{if(modal.open)modal.close();render();$('#main').focus({preventScroll:true});});
+// Page changes morph instead of cut: the page slides in the direction of travel and the selected nav pill glides to its new place.
+const order=id=>pages.findIndex(p=>p[0]===id);
+window.addEventListener('hashchange',()=>{
+ if(modal.open)modal.close();
+ const from=lastPage, to=route(), go=()=>{render();$('#main').focus({preventScroll:true});};
+ if(!document.startViewTransition||from===to||matchMedia('(prefers-reduced-motion: reduce)').matches)return go();
+ document.documentElement.dataset.dir=order(to)<order(from)?'back':'forward';
+ document.startViewTransition(go);
+});
 $('#import-file').addEventListener('change',importBackup);
 document.querySelectorAll('[data-icon]').forEach(element=>{element.innerHTML=icon(element.dataset.icon);});
 function invalidateConversion(form) {

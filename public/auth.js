@@ -7,6 +7,7 @@ import {startAuthentication,startRegistration,browserSupportsWebAuthn} from '@si
 import * as balance from './balance.js';
 import * as assets from './assets.js';
 import * as backup from './backup.js';
+import * as tax from './tax-registry.js';
 
 const byId=id=>document.getElementById(id);
 const login=byId('login-form');
@@ -64,9 +65,11 @@ async function enter(session){
  if(!user){show('login');return;}
  if(user.mustChange){byId('change-email').value=user.email;show('change');return;}
  const saved=await api('workspace');
- window.Folio={...saved,user,api,openSecurity,balance,assets,backup};
+ window.Folio={...saved,user,api,openSecurity,balance,assets,backup,tax};
  await loadScript('/investments.js');
  await loadScript('/app.js');
+ await loadScript('/tax.js');
+ if(location.hash==='#tax')window.dispatchEvent(new HashChangeEvent('hashchange'));
  const name=shortenEmail(user.email);
  byId('account-name').textContent=name;
  byId('account-initial').textContent=name.charAt(0).toUpperCase();

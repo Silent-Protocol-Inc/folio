@@ -97,6 +97,7 @@ state.accounts??=[];
 state.assetCategories??=[];
 state.assetGroups??=[];
 let adviceProposal=null;
+let assistantProposal=null;
 let toastTimer;
 function toast(text) {
  const element=$('#toast');
@@ -131,7 +132,7 @@ function update(mutate,message,close=true) {
  mutate(next);
  return save(next,message,close);
 }
-const pages = [['overview','Overview','dashboard'],['transactions','Transactions','transaction'],['budgets','Budgets','budget'],['debts','Debts','debt'],['subscriptions','Subscriptions','subscription'],['goals','Savings goals','goal'],['currency','Converter','currency'],['investments','Investments','investment']];
+const pages = [['overview','Overview','dashboard'],['transactions','Transactions','transaction'],['budgets','Budgets','budget'],['debts','Debts','debt'],['subscriptions','Subscriptions','subscription'],['goals','Savings goals','goal'],['currency','Converter','currency'],['investments','Investments','investment'],['tax','SPT Coretax','calendar']];
 const pageMap=new Map(pages.map(item=>[item[0],item]));
 const route=()=>pageMap.has(location.hash.slice(1))?location.hash.slice(1):'overview';
 const button=(action,label,symbol='',style='btn',attrs='')=>'<button type="button" class="'+style+'" data-action="'+action+'" '+attrs+'>'+(symbol?icon(symbol):'')+safe(label)+'</button>';
@@ -237,9 +238,22 @@ function assetSourceOverview(throughDate) {
 
 function aiRecommendation(){
  const proposal=adviceProposal?.advice;
- const body=!proposal?'<p class="form-note">Generate a private planning proposal from your transactions, budgets, debts, subscriptions, goals, and investments. Only aggregate financial figures are sent when you choose a provider.</p><div class="cluster">'+button('advice-codex','Ask Codex','','btn primary')+button('advice-claude','Ask Claude','','btn')+'</div>':
-  '<p>'+safe(proposal.summary)+'</p>'+(proposal.actions.length?'<div class="history">'+proposal.actions.map(action=>'<div class="list-item"><div class="row-main"><strong>'+safe(action.category)+' budget</strong><small>'+safe(action.reason)+'</small></div><b>'+safe(report(action.amount))+'</b></div>').join('')+'</div>'+button('advice-apply','Apply budget proposal','','btn primary'):'')+(proposal.watchlist.length?'<ul class="advice-watchlist">'+proposal.watchlist.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ul>':'')+button('advice-clear','Generate another','','btn');
- return '<section class="panel ai-plan">'+panelTitle('AI financial plan','Educational guidance. Review every proposal before applying it.')+body+'</section>';
+ const assistant=assistantProposal;
+ const assistantBody=assistant?.workspace?'<div class="assistant-preview"><strong>Proposed workspace change</strong><p>'+safe(assistant.summary)+'</p><small>'+(assistant.changed?'Review, then apply this proposal. Nothing has been written yet.':'Codex did not propose a workspace change.')+'</small><div class="cluster">'+(assistant.changed?button('assistant-apply','Review and apply','','btn primary'):'')+button('assistant-clear','Dismiss','','btn')+'</div></div>':'<label class="assistant-command">Ask Codex to manage Folio<textarea id="assistant-command" maxlength="2000" placeholder="For example: create a Rp2,000,000 monthly Food & drink budget and add a savings goal for an emergency fund."></textarea></label><div class="cluster">'+button('assistant-codex',assistant?.loading?'Codex is working…':'Ask Codex','','btn primary',assistant?.loading?'disabled':'')+'</div>';
+ const body='<div class="assistant-workspace"><h3>Codex workspace assistant</h3><p class="form-note">Codex can propose changes across transactions, budgets, debts, subscriptions, goals, investments, categories, and money sources. It cannot access passwords or the server. You approve every write.</p>'+assistantBody+'</div><div class="assistant-advice">'+(!proposal?'<p class="form-note">Generate educational planning guidance from aggregate financial figures.</p><div class="cluster">'+button('advice-codex','Financial plan with Codex','','btn')+button('advice-claude','Financial plan with Claude','','btn')+'</div>':
+  '<p>'+safe(proposal.summary)+'</p>'+(proposal.actions.length?'<div class="history">'+proposal.actions.map(action=>'<div class="list-item"><div class="row-main"><strong>'+safe(action.category)+' budget</strong><small>'+safe(action.reason)+'</small></div><b>'+safe(report(action.amount))+'</b></div>').join('')+'</div>'+button('advice-apply','Apply budget proposal','','btn primary'):'')+(proposal.watchlist.length?'<ul class="advice-watchlist">'+proposal.watchlist.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ul>':'')+button('advice-clear','Generate another','','btn'))+'</div>';
+ return '<section class="panel ai-plan">'+panelTitle('AI financial workspace','Ask, preview, then approve.')+body+'</div></section>';
+}
+async function generateAssistant(){
+ const command=$('#assistant-command')?.value.trim();
+ if(!command)return toast('Tell Codex what to change.');
+ assistantProposal={loading:true};render();
+ try{assistantProposal=await window.Folio.api('assistant',{provider:'codex',command,revision:window.Folio.revision});render();}
+ catch(error){assistantProposal=null;render();toast(error.message||'Codex could not prepare the change.');}
+}
+function applyAssistant(){
+ if(!assistantProposal?.workspace||assistantProposal.revision!==window.Folio.revision)return toast('Your workspace changed. Ask Codex again.');
+ confirmAction('Apply Codex proposal?',assistantProposal.summary+' This replaces the current workspace with the reviewed proposal using revision '+assistantProposal.revision+'.','Apply proposal',()=>save(assistantProposal.workspace,'Codex proposal applied.',true).then(saved=>{if(saved)assistantProposal=null;}));
 }
 async function generateAdvice(provider){
  adviceProposal={loading:true};render();
@@ -380,17 +394,18 @@ async function convert(event) {
  conversionResult();
 }
 const modal=$('#dialog');
-const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments};
+const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments,tax:()=>'<div id="tax-root" class="tax"></div>'};
 let lastPage;
 function render() {
  const page=route(), mobile=[pages[0],pages[1],pages[3],pages[5]];
  const group=rows=>'<div class="nav-group">'+rows.map(item=>navLink(item)).join('')+'</div>';
- $('#navigation').innerHTML='<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7));
+ $('#navigation').innerHTML='<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
  $('#mobile-nav').innerHTML=mobile.map(item=>navLink(item,true)).join('')+button('more','More','more','side-link',mobile.some(item=>item[0]===page)?'':'aria-current="page"');
  $('#crumb').textContent=pageMap.get(page)[1];
  $('#bell-dot').hidden=!reminders().some(item=>daysAway(item.due)<=item.lead);
  $('#main').innerHTML='<div class="enter">'+content[page]()+'</div>';
  if(page==='currency')conversionResult();
+ if(page==='tax')window.FolioTax?.mount($('#tax-root'));
  if(page!==lastPage){scrollTo(0,0);lastPage=page;}
 }
 let doSubmit;
@@ -1000,8 +1015,11 @@ document.addEventListener('click',event=>{
   case 'advice-claude':void generateAdvice('claude');break;
   case 'advice-apply':applyAdvice();break;
   case 'advice-clear':adviceProposal=null;render();break;
+  case 'assistant-codex':void generateAssistant();break;
+  case 'assistant-apply':applyAssistant();break;
+  case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
-  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[4],pages[6]].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
+  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[4],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;
   case 'delete':removeRecord(kind,id);break;
   case 'legacy-import':importLegacy();break;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SPT Coretax assistant (`#tax`): encrypted document uploads, optional Codex reading with review, a guided walkthrough with copy buttons, All Values search, an estimate with rule sources, revisions, carry-forward and a BPE archive. Needs `FOLIO_TAX_KEY`; see docs/TAX.md.
+- Codex can propose changes across the complete signed-in Folio workspace. Folio validates the result and requires explicit approval before the revision-checked save.
+- The assistant cannot access authentication records, credentials, the filesystem, shell commands, or raw database queries.
+
 ## 1.7.0 (2026-12-01)
 
 - Full workspace exports now use a versioned portable envelope containing every financial record and workspace setting; existing raw JSON backups remain importable.

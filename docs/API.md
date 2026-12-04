@@ -145,6 +145,28 @@ All routes need a signed-in session and are scoped to that account. Without `FOL
 | `GET /api/tax/documents/:id` / `DELETE` | owner-only file download / delete |
 | `POST /api/tax/documents/:id/extract` | `{again}`; reads the document with Codex, returns sanitized suggestions; cached |
 
+## Agent (home chat)
+
+| Route | Purpose |
+|---|---|
+| `POST /api/agent` | `{message, revision, chatId?, persona?, timeZone?}`; returns `{chatId, message, workspace?, revision}` |
+| `GET /api/agent/chats` / `GET`, `DELETE /api/agent/chats/:id` | chat list, one chat's messages, delete a chat |
+| `POST /api/agent/messages/:id/confirm` · `/cancel` · `/undo` | apply or drop a held delete; undo an applied change |
+| `GET /api/agent/memory` / `DELETE /api/agent/memory/:id` | saved memory |
+
+See [AGENT.md](AGENT.md).
+
 ## Static files
 
 `GET /` (the app), `/auth.js`, `/app.js`, `/investments.js`, `/style.css`, `/geist.woff2`, `/folio-art.webp`, `/mark.svg`, `/manifest.webmanifest`, `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png`, `/icon-192.png`, `/icon-512.png`, `/favicon.ico`. Icons and the manifest are cacheable for a day; everything else is `no-store`. Every other path returns `404`.
+
+## Notifications (Web Push)
+
+- `GET /api/push/key` returns `{key}`, the VAPID public key (`FOLIO_VAPID_PUBLIC`).
+- `POST /api/push` stores this device's `PushSubscription.toJSON()`. Only Apple, Google, Mozilla and Windows push
+  hosts are accepted.
+- `DELETE /api/push` with `{endpoint}` removes it. `POST /api/push/test` sends a test to every device of the account.
+- The runner calls `scheduled()` every 15 minutes: each active subscription or unpaid debt inside its lead time
+  (up to 3 days late) is pushed once per due date, 08:00-21:00 WIB, with the app badge set to the number due.
+  Dead subscriptions (404/410) are deleted. iPhone: push works only in the home-screen app (iOS 16.4+).
+- Sessions last 30 days and renew on every `GET /api/session`; "Lock Folio" in the drawer signs out.

@@ -157,6 +157,7 @@ Set these in `.env`.
 | `FOLIO_HOST` | `127.0.0.1` | Listen address. The Docker image sets `0.0.0.0` inside the container and publishes the port on the host's `127.0.0.1` only. |
 | `FOLIO_UID` / `FOLIO_GID` | `1000` | Docker: user the container runs as; it must own `FOLIO_DATA_DIR`. |
 | `FOLIO_IMAGE` | `ghcr.io/silent-protocol-inc/folio:latest` | Docker: image to run, for example a pinned version such as `:1.1.0`. |
+| `FOLIO_SECRET_KEY` | none | Encrypts API keys saved in Settings → AI settings. Falls back to `FOLIO_TAX_KEY`. See docs/AI.md for every AI provider (Codex, Claude, Ollama, API keys). |
 | `FOLIO_OPENAI_API_KEY` / `FOLIO_CODEX_MODEL` | none / `gpt-5.6-luna` | Optional Codex provider. Planning sends aggregates; an explicit workspace command sends that account's financial workspace for a validated proposal. Keep the key in an owner-only `.env`. |
 | `FOLIO_CODEX_PROVIDER` / `FOLIO_CODEX_BIN` | none / `codex` | Set the provider to `cli` to reuse a signed-in Codex CLI like TableTap. Runs one ephemeral, read-only Luna request at a time in an empty temporary directory. |
 | `FOLIO_CODEX_SOCKET_DIR` / `FOLIO_CODEX_SOCKET` | `./run` / none | Docker: host directory and in-container Unix socket for the credential-isolated Codex bridge. |

@@ -29,7 +29,7 @@ const icons = {
  bell:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',chevron:'<path d="m9 6 6 6-6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',
  wallet:'<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a3 3 0 0 1-3-3V7m18 6h-5a2 2 0 0 0 0 4h5"/>',
- up:'<path d="M6 17 17 6M8 6h9v9"/>',down:'<path d="M17 6 6 17m0-9v9h9"/>',
+ chevup:'<path d="m6 15 6-6 6 6"/>',chevdown:'<path d="m6 9 6 6 6-6"/>', up:'<path d="M6 17 17 6M8 6h9v9"/>',down:'<path d="M17 6 6 17m0-9v9h9"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
  arrow:'<path d="M3 12h17m-7-6 6 6-6 6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  coffee:'<path d="M3 8h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zm14 0h2a2 2 0 1 1 0 4h-2M8 3v2m4-2v2"/>',
@@ -85,7 +85,8 @@ const currentMonth = () => today().slice(0,7);
 let month = currentMonth();
 const dateSort = (a,b) => b.date.localeCompare(a.date);
 const inMonth = value => state.transactions.filter(item=>item.date.startsWith(value));
-const operational = list => list.filter(item=>!item.balanceAdjustment);
+// Transfers between own accounts and balance corrections move money but are neither income nor spending.
+const operational = list => list.filter(item=>!item.balanceAdjustment&&!item.transfer);
 const totals = list => ({income:sum(operational(list).filter(x=>x.type==='income'),base),expense:sum(operational(list).filter(x=>x.type==='expense'),base)});
 const cashBalanceThrough = date => window.Folio.balance.cashBalanceThrough(state.transactions,date);
 
@@ -133,8 +134,9 @@ function update(mutate,message,close=true) {
  return save(next,message,close);
 }
 const pages = [['overview','Overview','dashboard'],['transactions','Transactions','transaction'],['budgets','Budgets','budget'],['debts','Debts','debt'],['subscriptions','Subscriptions','subscription'],['goals','Savings goals','goal'],['currency','Converter','currency'],['investments','Investments','investment'],['tax','SPT Coretax','calendar']];
+pages.push(['home','Folio','home']);
 const pageMap=new Map(pages.map(item=>[item[0],item]));
-const route=()=>pageMap.has(location.hash.slice(1))?location.hash.slice(1):'overview';
+const route=()=>pageMap.has(location.hash.slice(1))?location.hash.slice(1):'home';
 const button=(action,label,symbol='',style='btn',attrs='')=>'<button type="button" class="'+style+'" data-action="'+action+'" '+attrs+'>'+(symbol?icon(symbol):'')+safe(label)+'</button>';
 const iconButton=(action,label,symbol,attrs='')=>button(action,'',symbol,'btn icon-button','aria-label="'+safe(label)+'" title="'+safe(label)+'" '+attrs);
 const link=(page,label)=>'<a class="text-button" href="#'+page+'">'+safe(label)+icon('arrow')+'</a>';
@@ -142,13 +144,13 @@ const attr=item=>'data-id="'+safe(item.id)+'"';
 const chip=(label,tone='')=>'<span class="chip '+tone+'">'+safe(label)+'</span>';
 const empty=text=>'<p class="empty">'+safe(text)+'</p>';
 const title=(name,description,extra='')=>'<header class="page-heading"><div><h1>'+safe(name)+'</h1><p>'+safe(description)+'</p></div>'+extra+'</header>';
-const panelTitle=(name,description,extra='')=>'<div class="panel-title"><div><h2>'+safe(name)+'</h2>'+(description?'<p>'+safe(description)+'</p>':'')+'</div>'+extra+'</div>';
+const panelTitle=(name,description,extra='')=>'<div class="panel-title"><div><h2>'+safe(name)+'</h2>'+(description?'<p>'+safe(description)+'</p>':'')+'</div>'+(extra?'<div class="panel-actions">'+extra+'</div>':'')+'</div>';
 const section=(name,description,body,extra='')=>'<section class="panel">'+panelTitle(name,description,extra)+body+'</section>';
 const monthControl=()=>'<div class="periods">'+iconButton('previous-month','Previous month','left')+button('period',monthLabel(month),'calendar')+iconButton('next-month','Next month','chevron')+'</div>';
 const progress=(percent,label)=>'<div class="progress '+(percent>100?'over':'')+'" role="progressbar" aria-label="'+safe(label)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.min(100,Math.max(0,percent)))+'"><span style="width:'+Math.min(100,Math.max(0,percent))+'%"></span></div>';
 const navLink=([id,name,symbol],mobile=false)=>'<a class="side-link" href="#'+id+'"'+(route()===id?' aria-current="page"':'')+'>'+icon(symbol)+(mobile&&id==='goals'?'Goals':name)+'</a>';
 const txIcons={'Food & drink':['coffee','orange'],Shopping:['bag','pink'],Transport:['car','blue'],Housing:['home','blue'],Subscriptions:['subscription','blue'],'Debt payment':['debt','orange']};
-const txIcon=item=>blockIcon(...(item.balanceAdjustment?['wallet','blue']:txIcons[item.category]||(item.type==='income'?['up','green']:['down','pink'])));
+const txIcon=item=>blockIcon(...(item.transfer?['transaction','blue']:item.balanceAdjustment?['wallet','blue']:txIcons[item.category]||(item.type==='income'?['up','green']:['down','pink'])));
 const txText=item=>'<b class="'+(item.type==='income'?'positive':'')+'">'+safe(signed(item))+'</b>';
 const dot=color=>'<i class="dot" style="--dot:'+color+'"></i>';
 
@@ -218,14 +220,42 @@ function overview() {
  return title('Overview','A clear view of where your money stands.',monthControl())+
  '<section class="hero" aria-label="Account balance"><div class="hero-art" aria-hidden="true"></div><span class="hero-corner">'+safe(state.currency)+'</span>'+
  '<div class="hero-copy"><div class="hero-label">'+icon('wallet')+'Account balance '+privacy+'</div><div class="hero-value">'+safe(dashboardReport(total))+'</div><div class="hero-breakdown"><span>Cash and accounts '+safe(dashboardReport(balance))+'</span><span>Investments '+safe(dashboardReport(market))+'</span></div><div class="hero-foot">'+chip((net>=0?'+':'')+report(net))+'<span>Cash flow in '+safe(monthLabel(month,true))+'</span>'+button('balance-adjustment',state.transactions.length?'Adjust balance':'Set opening balance','','text-button')+'</div></div></section>'+
+ planCard()+
  assetSourceOverview(month+'-31')+
- aiRecommendation()+
  '<div class="metrics">'+metrics.map(([label,value,symbol,tone])=>'<div class="metric">'+blockIcon(symbol,tone)+'<div><small>'+label+'</small><b>'+safe(report(value))+'</b></div></div>').join('')+'</div>'+
  '<div class="split">'+cashChart()+spendingChart(list,selected.expense)+'</div><div class="split">'+
  section('Recent transactions','For '+monthLabel(month),list.sort(dateSort).slice(0,5).map(recentRow).join('')||empty('No transactions this month.'),link('transactions','View all'))+
- section('Upcoming payments','Debt deadlines and renewals',reminders().slice(0,4).map(item=>reminderRow(item)).join('')||empty('Nothing is due.'),button('reminders','View all','','text-button'))+'</div>'+investmentOverview();
+ section('Upcoming payments','Debt deadlines and renewals',reminders().slice(0,4).map(item=>reminderRow(item)).join('')||empty('Nothing is due.'),button('reminders','View all','','text-button'))+'</div>'+investmentOverview()+aiRecommendation();
 }
 
+// Monthly plan Fio writes (state.plan). Flexible spending = this month's expenses that are not debt/subscription
+// payments (link) and not in a category a committed line names. Today's allowance spreads what is left over the
+// days remaining, so a cheap day raises tomorrow's number and an expensive one lowers it.
+function planStatus(plan,day=today()){
+ // Spending money is what is left after commitments: debt repayments and balance corrections never count
+ // against it, and 'Other' is too broad to mark a whole category as committed.
+ const committed=new Set(plan.items.map(item=>item.category).filter(category=>category&&category!=='Other'));
+ // A plan line filed under 'Other' (say "Rokok") covers spending whose title or tag carries its name.
+ const named=plan.items.filter(item=>!item.category||item.category==='Other').map(item=>item.label.toLowerCase()).filter(Boolean);
+ const covered=item=>named.some(n=>item.title.toLowerCase().includes(n)||(item.tags||[]).some(t=>t.toLowerCase()===n));
+ const flex=operational(inMonth(plan.month)).filter(item=>item.type==='expense'&&!item.link&&!item.balanceAdjustment&&!['Debt payment','Balance adjustment'].includes(item.category)&&!committed.has(item.category)&&!covered(item));
+ const spent=sum(flex,base), before=sum(flex.filter(item=>item.date<day),base), todaySpent=sum(flex.filter(item=>item.date===day),base);
+ const [y,m]=plan.month.split('-').map(Number), days=new Date(y,m,0).getDate();
+ const current=day.slice(0,7)===plan.month, daysLeft=current?days-Number(day.slice(8))+1:0;
+ const perDay=current?Math.floor(Math.max(0,plan.spend-before)/daysLeft):0; // whole rupiah: IDR has no cents
+ return {spent,perDay,left:Math.round(perDay-todaySpent),daysLeft,current,past:plan.month<day.slice(0,7),committed:sum(plan.items,item=>item.amount)};
+}
+function planCard(){
+ const plan=state.plan, ask=text=>button('plan-ask','Ask Fio','','text-button','data-ask="'+safe(text)+'"');
+ if(!plan)return section('Plan','What this month’s money is for',empty('No plan yet. Ask Fio to build one from your income, debts and bills.'),ask('Make my financial plan for this month'));
+ const s=planStatus(plan), label=monthLabel(plan.month);
+ if(s.past)return section('Plan',label+' has ended',empty('Ask Fio to carry it into this month.'),ask('Make my plan for this month based on last month'));
+ const pct=plan.spend?Math.min(100,Math.round(s.spent/plan.spend*100)):0, over=s.spent>plan.spend;
+ const big=s.current?'<div class="plan-big"><small>'+(s.left>=0?'Left to spend today':'Over today’s allowance')+'</small><b>'+safe(dashboardReport(Math.abs(s.left)))+'</b><span>'+safe(report(s.perDay))+' a day · '+s.daysLeft+' day'+(s.daysLeft===1?'':'s')+' left</span></div>':'';
+ const bar='<div class="plan-bar" role="img" aria-label="'+safe(pct+'% of spending money used')+'"><i style="width:'+pct+'%"'+(over?' class="over"':'')+'></i></div><p class="plan-meta"><span>Spent '+safe(dashboardReport(s.spent))+' of '+safe(dashboardReport(plan.spend))+'</span><span>'+(over?'Over plan':pct+'%')+'</span></p>';
+ const lines=plan.items.length?'<div class="plan-lines"><small>Committed '+safe(dashboardReport(s.committed))+'</small>'+plan.items.slice(0,5).map(item=>'<div class="asset-entry"><span>'+safe(item.label)+'</span><b>'+safe(dashboardReport(item.amount))+'</b></div>').join('')+(plan.items.length>5?'<p class="form-note">+'+(plan.items.length-5)+' more</p>':'')+'</div>':'';
+ return section('Plan for '+label,plan.note||'Made with Fio · '+displayDate(plan.updated),big+bar+lines,ask('Adjust my plan: '));
+}
 function assetSourceOverview(throughDate) {
  const categories=window.Folio.assets.assetCategoryRows(state.assetCategories,state.assetGroups,state.accounts,state.transactions,state.investments??[],throughDate,state.unassignedCashAssignment);
  const entry=row=>'<div class="asset-entry"><span>'+safe(row.name)+'</span><b>'+safe(row.value===null?'No valuation':dashboardReport(row.value))+'</b></div>';
@@ -233,7 +263,7 @@ function assetSourceOverview(throughDate) {
   const groups=category.groups.map(group=>'<div class="asset-subcategory"><div class="asset-subcategory-title"><span>'+safe(group.name)+'</span><b>'+safe(dashboardReport(group.total))+'</b></div>'+group.entries.map(entry).join('')+'</div>').join('');
   return '<section class="asset-category"><div class="asset-category-title"><div><small>Category</small><h3>'+safe(category.name)+'</h3></div><strong>'+safe(dashboardReport(category.total))+'</strong></div>'+category.entries.map(entry).join('')+groups+'</section>';
  }).join('');
- return section('Balance by category','Accounts, wallets, brokers, and holdings in '+state.currency,rows?'<div class="asset-categories">'+rows+'</div>':empty('Add a category, money source, or investment to build your balance.'),button('settings','Manage structure','','text-button'));
+ return section('Accounts','Banks, wallets, cash and investments in '+state.currency,rows?'<div class="asset-categories">'+rows+'</div>':empty('Add a category, money source, or investment to build your balance.'),(state.accounts.length>1?button('transfer','Transfer','','text-button'):'')+button('settings','Manage accounts','','text-button'));
 }
 
 function aiRecommendation(){
@@ -299,14 +329,36 @@ function cardPage(name,description,kind,draw,extra='') {
 const edit=(kind,item)=>button(kind,'Edit','edit','text-button',attr(item)+' aria-label="Edit '+safe(item.title)+'"');
 const value=text=>'<div class="item-value">'+safe(text)+'</div>';
 const progressLabel=(left,right)=>'<div class="progress-label"><span>'+safe(left)+'</span><span>'+safe(right)+'</span></div>';
+// Budget = a limit per day, week or month for a category, or for a tag (e.g. "rokok") when it has one. Daily and
+// weekly budgets track today / this week; monthly follows the month picker. Transfers and corrections never count.
+const PERIODS={daily:'Daily',weekly:'Weekly',monthly:'Monthly'};
+function budgetWindow(item){
+ const period=item.period||'monthly';
+ if(period==='monthly')return {from:month+'-01',to:month+'-31',label:monthLabel(month)};
+ const now=parseDate(today());
+ if(period==='daily')return {from:today(),to:today(),label:'Today'};
+ const start=new Date(now);start.setDate(now.getDate()-((now.getDay()+6)%7));const end=new Date(start);end.setDate(start.getDate()+6);
+ return {from:ymd(start),to:ymd(end),label:'This week · '+displayDate(ymd(start))+' to '+displayDate(ymd(end))};
+}
+const budgetMatch=item=>tx=>tx.type==='expense'&&!tx.transfer&&!tx.balanceAdjustment&&(item.tag?(tx.tags||[]).includes(item.tag):tx.category===item.category);
+const budgetTransactions=(item,window=budgetWindow(item))=>state.transactions.filter(tx=>tx.date>=window.from&&tx.date<=window.to&&budgetMatch(item)(tx));
+function budgetDetail(id){
+ const item=itemBy('budget',id);if(!item)return;
+ const window=budgetWindow(item), list=budgetTransactions(item,window).sort(dateSort);
+ const monthList=item.period&&item.period!=='monthly'?budgetTransactions(item,{from:today().slice(0,7)+'-01',to:today().slice(0,7)+'-31'}):null;
+ const body='<p class="form-note wide">'+safe(window.label)+' · '+safe((item.tag?'#'+item.tag:item.category))+(monthList?' · this month '+safe(report(sum(monthList,base))):'')+'</p>'+
+  '<div class="wide history">'+(list.map(recentRow).join('')||empty('Nothing recorded for this budget yet.'))+'</div>';
+ formModal(item.title,body,'Edit budget',event=>{event.preventDefault();recordForm('budget',id);});
+}
 function budgets() {
- return cardPage('Budgets','Set monthly category limits and see how much is left.','budget',item=>{
-  const spent=sum(inMonth(month).filter(tx=>tx.type==='expense'&&tx.category===item.category),base);
+ return cardPage('Budgets','Daily, weekly or monthly limits by category or tag, with the transactions behind them.','budget',item=>{
+  const window=budgetWindow(item);
+  const spent=sum(budgetTransactions(item,window),base);
   const limit=base(item);
   const remaining=limit-spent;
   const percent=limit>0?100*spent/limit:0;
-  return card(item,monthLabel(month),'budget','blue',value(report(spent))+progress(percent,'Budget used')+
-   progressLabel(report(Math.abs(remaining))+(remaining<0?' over':' left'),original(item)+' limit'),edit('budget',item),percent>100?chip('Over budget','orange'):chip(Math.round(percent)+'% used'));
+  return card(item,(PERIODS[item.period||'monthly'])+' · '+window.label+(item.tag?' · #'+item.tag:''),'budget','blue',value(report(spent))+progress(percent,'Budget used')+
+   progressLabel(report(Math.abs(remaining))+(remaining<0?' over':' left'),original(item)+' limit'),button('budget-open','Transactions','','btn',attr(item))+edit('budget',item),percent>100?chip('Over budget','orange'):chip(Math.round(percent)+'% used'));
  },monthControl());
 }
 function debts() {
@@ -394,21 +446,106 @@ async function convert(event) {
  conversionResult();
 }
 const modal=$('#dialog');
-const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments,tax:()=>'<div id="tax-root" class="tax"></div>'};
+const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments,tax:()=>'<div id="tax-root" class="tax"></div>',home:()=>'<div id="home-root" class="home"></div>'};
 let lastPage;
 function render() {
- const page=route(), mobile=[pages[0],pages[1],pages[3],pages[5]];
+ const page=route(), mobile=[pageMap.get('home'),pages[0],pages[1]];
+ document.body.classList.toggle('is-home',page==='home');
  const group=rows=>'<div class="nav-group">'+rows.map(item=>navLink(item)).join('')+'</div>';
- $('#navigation').innerHTML='<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
+ $('#navigation').innerHTML=group([pageMap.get('home')])+'<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
  $('#mobile-nav').innerHTML=mobile.map(item=>navLink(item,true)).join('')+button('more','More','more','side-link',mobile.some(item=>item[0]===page)?'':'aria-current="page"');
  $('#crumb').textContent=pageMap.get(page)[1];
- $('#bell-dot').hidden=!reminders().some(item=>daysAway(item.due)<=item.lead);
+ const due=reminders().filter(item=>daysAway(item.due)<=item.lead).length;
+ $('#bell-dot').hidden=!due;
+ // Home-screen badge mirrors what is due now (push sets it while Folio is closed).
+ try{due?navigator.setAppBadge?.(due):navigator.clearAppBadge?.();}catch{}
  $('#main').innerHTML='<div class="enter">'+content[page]()+'</div>';
  if(page==='currency')conversionResult();
  if(page==='tax')window.FolioTax?.mount($('#tax-root'));
+ if(page==='home')window.FolioHome?.mount($('#home-root'));
  if(page!==lastPage){scrollTo(0,0);lastPage=page;}
 }
 let doSubmit;
+// ---- Settings → AI (owner only) ----
+let ai=null, aiNotes={};
+const AI_HELP={
+ codex:'Uses the Codex CLI on this server, signed in with your ChatGPT plan.',
+ claude:'Uses Claude Code on this server, signed in with your Claude plan.',
+ compatible:'Any OpenAI-compatible server: Ollama, LM Studio, vLLM or OpenRouter. Ollama on this machine: http://localhost:11434/v1 (from Docker: http://host.docker.internal:11434/v1).',
+ openai:'An OpenAI API key, billed by OpenAI per request.',
+ anthropic:'An Anthropic API key, billed by Anthropic per request.'};
+async function aiSettings(){
+ openModal('AI for Fio','<p class="form-note" role="status">Loading…</p>');
+ try{ai=await window.Folio.api('ai-settings');aiNotes={};aiRender();}
+ catch(error){openModal('AI for Fio','<p class="error" role="alert">'+safe(error.message)+'</p>');}
+}
+function aiCollect(){
+ if(!ai||!modal.open)return;
+ for(const p of ai.order){
+  const box=$('[data-ai="'+p+'"]',modal);if(!box)continue;
+  const v=ai.providers[p], q=n=>box.querySelector('[name="'+n+'"]');
+  v.enabled=q('enabled').checked; v.model=q('model').value.trim();
+  if(q('url'))v.url=q('url').value.trim();
+  if(q('key'))v.newKey=q('key').value;
+ }
+}
+function aiCli(p){
+ if(p!=='codex'&&p!=='claude')return '';
+ if(!ai.bridge)return '<p class="form-note">The Folio bridge isn\'t running on this server, so this can\'t be used. See docs/AI.md.</p>';
+ const st=ai.cli?.[p], pend=ai.cli?.pending?.[p];
+ if(pend)return '<div class="ai-signin" role="status"><p>Open <a href="'+safe(pend.url)+'" target="_blank" rel="noopener noreferrer">'+safe(pend.url.replace(/^https:\/\//,'').slice(0,48))+'</a>'+(pend.code?' and enter <strong class="ai-code">'+safe(pend.code)+'</strong>':'')+'.</p>'+
+  (p==='claude'?'<label>Code from the sign-in page<input name="code" autocomplete="one-time-code" spellcheck="false"></label>'+button('ai-finish','Finish sign-in','', 'btn primary','data-id="claude"'):button('ai-settings','I\'ve entered it','', 'btn'))+'</div>';
+ if(!st?.installed)return '<p class="form-note">'+(p==='codex'?'Codex CLI':'Claude Code')+' isn\'t installed on this server.</p>';
+ return '<div class="cluster">'+chip(st.signedIn?'Signed in'+(st.method?' · '+st.method:''):'Not signed in',st.signedIn?'green':'')+
+  (st.signedIn?button('ai-logout','Sign out','', 'btn','data-id="'+p+'"'):'')+button('ai-login',st.signedIn?'Sign in again':'Sign in','', 'btn','data-id="'+p+'"')+'</div>';
+}
+function aiRender(){
+ const cards=ai.order.map((p,i)=>{
+  const v=ai.providers[p], n=aiNotes[p];
+  return '<section class="settings-block ai-provider" data-ai="'+p+'"><div class="panel-title"><div><h3><span class="ai-rank">'+(i+1)+'</span>'+safe(v.label)+'</h3><p class="form-note">'+safe(AI_HELP[p])+'</p></div>'+
+   '<div class="cluster">'+iconButton('ai-up','Move '+v.label+' up','chevup','data-id="'+p+'"'+(i?'':' disabled'))+iconButton('ai-down','Move '+v.label+' down','chevdown','data-id="'+p+'"'+(i<ai.order.length-1?'':' disabled'))+'</div></div>'+
+   '<div class="form-grid"><label class="ai-switch wide"><input type="checkbox" role="switch" name="enabled"'+(v.enabled?' checked':'')+'> Use '+safe(v.label)+' for Fio</label>'+
+   field('Model','model',v.model||'','text','placeholder="'+safe(v.defaultModel)+'" spellcheck="false"')+
+   (p==='compatible'?field('Address','url',v.url||'','url','placeholder="http://localhost:11434/v1" spellcheck="false" inputmode="url"'):'')+
+   (['compatible','openai','anthropic'].includes(p)?field(p==='compatible'?'API key (optional)':'API key','key',v.newKey||'','password','placeholder="'+(v.hasKey?'Key saved':'Paste the key')+'" spellcheck="false" autocomplete="off"'):'')+
+   '</div>'+aiCli(p)+'<div class="cluster">'+button('ai-test','Test','', 'btn','data-id="'+p+'"')+(n?'<p class="form-note ai-note '+(n.ok?'ok':'bad')+'" role="status">'+safe(n.message)+'</p>':'')+'</div></section>';
+ }).join('');
+ openModal('AI for Fio','<p class="form-note">Fio asks these in order and uses the first one that answers. Every change still passes Folio\'s own checks before it\'s saved.</p>'+
+  (ai.secretsReady?'':'<p class="form-note">To save API keys, set FOLIO_SECRET_KEY on the server (see docs/AI.md). Sign-ins and local models work without it.</p>')+
+  cards+'<p class="error" role="alert" hidden></p><div class="form-actions">'+button('close','Close')+button('ai-save','Save','', 'btn primary')+'</div>');
+}
+function aiMove(p,step){aiCollect();const i=ai.order.indexOf(p),j=i+step;if(i<0||j<0||j>=ai.order.length)return;[ai.order[i],ai.order[j]]=[ai.order[j],ai.order[i]];aiRender();$('[data-ai="'+p+'"] [data-action="'+(step<0?'ai-up':'ai-down')+'"]',modal)?.focus();}
+function aiBody(){return {order:ai.order,providers:Object.fromEntries(ai.order.map(p=>{const v=ai.providers[p];return [p,{enabled:v.enabled,model:v.model,...(p==='compatible'?{url:v.url||''}:{}),...(v.newKey?{key:v.newKey}:{})}];}))};}
+async function aiSave(quiet){
+ aiCollect();const err=$('.error',modal);
+ try{const saved=await window.Folio.api('ai-settings',aiBody(),'PUT');ai={...ai,...saved};if(!quiet){aiNotes={};aiRender();toast('AI settings saved');}return true;}
+ catch(error){if(err){err.textContent=error.message;err.hidden=false;}return false;}
+}
+async function aiTest(p){
+ if(!await aiSave(true))return;
+ aiNotes[p]={ok:true,message:'Testing…'};aiRender();
+ try{aiNotes[p]=await window.Folio.api('ai-settings/test',{provider:p});}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ aiRender();
+}
+async function aiLogin(p){
+ const name=p==='codex'?'Codex':'Claude';
+ if(!confirm('Signing in replaces the '+name+' sign-in this server uses now, for every Folio account here. Continue?'))return;
+ aiCollect();aiNotes[p]={ok:true,message:'Starting the sign-in…'};aiRender();
+ try{await window.Folio.api('ai-settings/login/'+p,{});ai.cli=(await window.Folio.api('ai-settings')).cli;aiNotes[p]=null;}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ aiRender();
+}
+async function aiFinish(p){
+ const code=$('[data-ai="'+p+'"] [name="code"]',modal)?.value||'';aiCollect();
+ try{const r=await window.Folio.api('ai-settings/finish/'+p,{code});aiNotes[p]={ok:r.signedIn,message:r.signedIn?'Signed in.':'That code didn\'t work. Start the sign-in again.'};}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ ai.cli=(await window.Folio.api('ai-settings').catch(()=>ai)).cli;aiRender();
+}
+async function aiLogout(p){
+ if(!confirm('Sign this server out of '+(p==='codex'?'Codex':'Claude')+'? Fio will use the next provider in your list.'))return;
+ aiCollect();
+ try{await window.Folio.api('ai-settings/logout/'+p,{});ai.cli=(await window.Folio.api('ai-settings')).cli;aiNotes[p]=null;}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ aiRender();
+}
+
 function openModal(title,html) {
  modal.innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+safe(title)+'</h2>'+iconButton('close','Close dialog','close')+'</div><div class="dialog-body">'+html+'</div>';
  if(!modal.open)modal.showModal();
@@ -424,6 +561,27 @@ function feedback(message) {
 }
 function confirmAction(title,description,label,submit) {
  formModal(title,'<p class="form-note wide">'+safe(description)+'</p>',label,submit);
+}
+// Move money between two of the owner's money sources: one expense leaving `from`, one income arriving in `to`,
+// sharing a transfer id. Editing replaces both sides; deleting either removes both.
+function transferForm(pairId) {
+ if(state.accounts.length<2)return feedback('Add a second money source first.');
+ const pair=pairId?state.transactions.filter(item=>item.transfer===pairId):[];
+ const out=pair.find(item=>item.type==='expense'), into=pair.find(item=>item.type==='income');
+ const sources=state.accounts.map(account=>[account.id,account.name]);
+ const fields=select('From','from',sources,out?.accountId||state.accounts[0].id)+select('To','to',sources,into?.accountId||state.accounts[1].id)+
+  amountField('Amount in '+state.currency,out?.amount??'')+dateField('Date','date',out?.date||today(),true,today())+notesField(out?.note||'');
+ formModal(pairId?'Edit transfer':'Transfer between accounts',fields,pairId?'Save transfer':'Transfer',event=>{
+  const values=readForm(event.target), amount=Number(values.amount);
+  const from=state.accounts.find(item=>item.id===values.from), to=state.accounts.find(item=>item.id===values.to);
+  if(!from||!to)return feedback('Choose both money sources.');
+  if(from.id===to.id)return feedback('Choose two different money sources.');
+  if(!(amount>0&&amount<=100000000000000))return feedback('Enter a valid amount.');
+  if(!values.date)return feedback('Choose a date.');
+  const id=pairId||uid(), note=(values.note||'').trim();
+  const side=(account,type,title)=>({id:uid(),title,amount,currency:state.currency,rate:state.reportRate,rateDate:state.reportDate||'',date:values.date,type,category:'Transfer',account:account.name,accountId:account.id,note,transfer:id});
+  update(next=>{next.transactions=next.transactions.filter(item=>item.transfer!==id);next.transactions.push(side(from,'expense','Transfer to '+to.name),side(to,'income','Transfer from '+from.name));},pairId?'Transfer updated.':'Transfer recorded.');
+ },pairId?button('delete','Delete','','btn danger','data-kind="transaction" data-id="'+safe(out?.id||pair[0]?.id||'')+'"'):'');
 }
 function balanceAdjustment() {
  const label=state.transactions.length?'Adjust balance':'Set opening balance';
@@ -640,6 +798,7 @@ function history(items,label,currency) {
 function recordForm(kind,id) {
  const existing=id?itemBy(kind,id):null;
  if(id&&!existing)return;
+ if(existing?.transfer)return transferForm(existing.transfer);
  if(existing?.cashAllocation)return feedback('Reverse linked cash allocations from Settings.');
  const item=existing||{currency:state.currency,rate:state.reportRate,rateDate:state.reportDate};
  const linked=item.link;
@@ -651,22 +810,27 @@ function recordForm(kind,id) {
  const limitLabel=({debt:'Original amount',goal:'Savings target',budget:'Monthly limit'})[kind]||'Amount';
  const moneyFields=amountField(limitLabel,item.amount)+select('Currency','currency',currencies,item.currency,fixedCurrency?'disabled':'')+rateFields;
  const date=(label,required=false)=>dateField(label,'due',item.due,required);
+ const lastAccount=state.accounts.some(source=>source.id===localStorage.getItem('folio:lastAccount'))?localStorage.getItem('folio:lastAccount'):state.accounts[0]?.id;
+ const chosenAccount=existing?item.accountId||'':lastAccount;
+ const accountChoices=[...(existing&&!item.accountId?[['',item.account?'Unassigned · '+item.account:'Unassigned']]:[]),...state.accounts.map(source=>[source.id,source.name])];
  const account=state.accounts.length
-  ?select('Money source','accountId',[['',item.account?'Unassigned · '+item.account:'Unassigned'],...state.accounts.map(source=>[source.id,source.name])],item.accountId||'')+'<input type="hidden" name="account" value="'+safe(item.account||'')+'">'
+  ?(kind==='transaction'
+   ?'<fieldset class="wide account-choice"><legend>Money source</legend><div class="choice-pills">'+accountChoices.map(([value,label])=>'<label class="choice-pill"><input type="radio" name="accountId" value="'+safe(value)+'"'+(value===chosenAccount?' checked':'')+(value?' required':'')+'><span>'+safe(label)+'</span></label>').join('')+'</div></fieldset>'
+   :select('Money source','accountId',[['',item.account?'Unassigned · '+item.account:'Unassigned'],...state.accounts.map(source=>[source.id,source.name])],item.accountId||''))+'<input type="hidden" name="account" value="'+safe(item.account||'')+'">'
   :field('Account or wallet','account',item.account,'text','maxlength="120" placeholder="Bank, cash, e-wallet…"');
  let fields;
  if(kind==='transaction'){
   const type=item.type||'expense';
   const adjustment=item.balanceAdjustment;
-  fields=nameField+select(adjustment?'Correction direction':'Type','type',[['expense',adjustment?'Decrease':'Expense'],['income',adjustment?'Increase':'Income']],type,linked?'disabled':'')+
+  fields=nameField+select(adjustment?'Correction direction':'Type','type',[['expense',adjustment?'Decrease':'Expense'],['income',adjustment?'Increase':'Income']],type,linked?'disabled':'')+account+
    (adjustment?'<input type="hidden" name="category" value="Balance adjustment"><p class="form-note">Recorded as a balance correction, not income or spending.</p>':select('Category','category',type==='income'?incomeCategories:expenseCategories,item.category,linked?'disabled':''))+moneyFields+
-   dateField('Date','date',item.date||today(),true,today())+account+notesField(item.note);
+   dateField('Date','date',item.date||today(),true,today())+(adjustment?'':field('Tags','tags',(item.tags||[]).join(', '),'text','maxlength="120" placeholder="Optional, for example rokok"'))+notesField(item.note);
   if(linked)fields+='<p class="form-note wide">'+safe(linked.kind==='debt'?'Amount changes also update the debt balance.':'This renewal is linked to the subscription tracker.')+'</p>';
  }
  if(kind==='debt')fields=nameField+select('Direction','direction',[['owe','I owe'],['owed','Owed to me']],item.direction||'owe',item.payments?.length?'disabled':'')+select('Source','source',sources,item.source||'Person')+moneyFields+date('Due date')+lead+notesField(item.note)+history(item.payments,'Payment history',item.currency);
  if(kind==='subscription')fields=nameField+moneyFields+select('Billing cycle','cycle',Object.entries(cycles),item.cycle||'monthly')+select('Status','status',[['active','Active'],['paused','Paused']],item.status||'active')+date('Next renewal',true)+lead+notesField(item.note);
  if(kind==='goal')fields=nameField+moneyFields+date('Target date')+notesField(item.note)+history(item.contributions,'Savings history',item.currency);
- if(kind==='budget')fields=select('Expense category','category',expenseCategories,item.category,'','wide')+moneyFields+notesField(item.note);
+ if(kind==='budget')fields=field('Name','title',item.title||'','text','maxlength="120" placeholder="Optional, for example Rokok"','wide')+select('Period','period',Object.entries(PERIODS),item.period||'monthly')+field('Tag','tag',item.tag||'','text','maxlength="30" placeholder="Optional, for example rokok"')+select('Expense category','category',expenseCategories,item.category,'','wide')+'<p class="form-note wide">With a tag, the budget counts transactions carrying that tag; without one, it counts the whole category.</p>'+moneyFields+notesField(item.note);
  const removable=existing&&!(kind==='debt'&&item.payments?.some(entry=>entry.txId));
  const remove=removable?button('delete','Delete','','btn danger','data-kind="'+kind+'" '+attr(item)):'';
  const name=(existing?'Edit ':'Add ')+kind;
@@ -676,19 +840,27 @@ function recordForm(kind,id) {
   const rate=currency==='IDR'?1:linked?item.rate:Number(values.rate);
   const amount=Number(values.amount);
   if(!(rate>0&&Number.isFinite(rate)&&amount>0&&Number.isFinite(rate*amount)))return feedback('Enter a valid amount and a positive exchange rate.');
-  const name=values.title?.trim()||values.category;
+  const name=values.title?.trim()||(kind==='budget'&&values.tag?values.tag[0].toUpperCase()+values.tag.slice(1):values.category);
   if(!name)return feedback('Enter a name.');
   if(kind==='debt'&&amount<round(sum(item.payments||[],payment=>payment.amount)))return feedback('Original amount must cover payments already recorded.');
-  if(kind==='budget'&&state.budgets.some(entry=>entry.category===values.category&&entry.id!==id))return feedback('A budget already exists for this category.');
+  if(kind==='budget'){
+   values.tag=(values.tag||'').trim().toLowerCase();
+   if(values.tag&&!/^[a-z0-9][a-z0-9-]{0,29}$/.test(values.tag))return feedback('Use letters, numbers or dashes for the tag.');
+   if(state.budgets.some(entry=>entry.id!==id&&(entry.tag||'')===values.tag&&(entry.period||'monthly')===values.period&&(values.tag||entry.category===values.category)))return feedback('A budget like this already exists.');
+  }
   if(linked?.kind==='debt'){
    const debt=itemBy('debt',linked.id);
    if(debt&&amount>round(outstanding(debt)+item.amount))return feedback('Amount exceeds the original debt balance.');
   }
   const record={...item,...values,id:id||uid(),title:name,amount,currency,rate,rateDate,note:(values.note||'').trim()};
+  if(kind==='budget'&&!record.tag)delete record.tag;
   if(kind==='transaction'){
+   const tags=[...new Set(String(values.tags||'').toLowerCase().split(/[\s,#]+/).filter(tag=>/^[a-z0-9][a-z0-9-]{0,29}$/.test(tag)))].slice(0,8);
+   if(tags.length)record.tags=tags;else delete record.tags;
    const selected=state.accounts.find(source=>source.id===values.accountId);
    record.account=selected?.name||(values.account||'').trim();
    if(selected)record.accountId=selected.id;else delete record.accountId;
+   if(selected)localStorage.setItem('folio:lastAccount',selected.id);
   }
   if(kind==='debt')Object.assign(record,{payments:item.payments||[],lead:Number(values.lead)});
   if(kind==='subscription')Object.assign(record,{lead:Number(values.lead),anchor:item.due===values.due?item.anchor||Number(values.due.slice(-2)):Number(values.due.slice(-2))});
@@ -767,10 +939,10 @@ function removeRecord(kind,id) {
  if(!item)return;
  const renewal=item.link?.kind==='subscription';
  const payment=item.link?.kind==='debt';
- const detail=payment?' The linked payment will also be removed.':renewal?' Folio will roll back the next renewal date if this was the latest recorded renewal.':'';
+ const detail=item.transfer?' Both sides of the transfer will be removed.':payment?' The linked payment will also be removed.':renewal?' Folio will roll back the next renewal date if this was the latest recorded renewal.':'';
  confirmAction('Delete '+kind,'Remove “'+item.title+'” from Folio?'+detail,'Delete',()=>{
   update(next=>{
-   next[collections[kind]]=next[collections[kind]].filter(record=>record.id!==id);
+   next[collections[kind]]=next[collections[kind]].filter(record=>record.id!==id&&!(item.transfer&&record.transfer===item.transfer));
    if(payment){
     const debt=itemBy('debt',item.link.id,next);
     if(debt)debt.payments=debt.payments.filter(entry=>entry.txId!==id);
@@ -849,6 +1021,7 @@ function settings() {
  '<section class="settings-block"><div class="panel-title"><div><h3>Money sources</h3><p class="form-note">Bank, e-wallet, and cash balances come from their linked transactions.</p></div>'+button('account-add','Add source','plus')+'</div>'+sourceRows+(state.accounts.length?'':empty('No money sources yet. Legacy cash remains included in your total.'))+'<div class="cluster">'+button('balance-adjustment',state.transactions.length?'Adjust a balance':'Set opening balance','wallet')+'</div></section>'+
  (allocationHistory?'<section class="settings-block"><h3>Cash allocation history</h3><p class="form-note">Internal movements stay outside income, spending, budgets, and cash flow.</p>'+allocationHistory+'</section>':'')+
  '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Full backups include every financial record and workspace setting. Configuration exports include reporting currency, categories, subcategories, and money sources without balances or records.</p><div class="cluster">'+button('backup','Export full backup','download')+button('backup-configuration','Export configuration','download')+button('restore','Import file')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div><small>Passwords, passkeys, sessions, and server AI credentials are never exported.</small></section>'+
+ (window.Folio.user?.role==='owner'?'<section class="settings-block"><h3>AI for Fio</h3><p class="form-note">Choose which models answer Fio: your own Codex or Claude sign-in, a local model like Ollama, or an API key.</p>'+button('ai-settings','AI settings','settings')+'</section>':'')+
  '<section class="settings-block"><h3>Account</h3><p class="form-note">Manage your password, passkeys, and sign-in session.</p>'+button('security','Security','settings')+'</section>');
  const form=$('#settings-currency',modal);
  form.elements.currency.addEventListener('change',event=>{form.elements.manual.value=event.target.value===state.currency&&state.currency!=='IDR'?state.reportRate:'';});
@@ -885,7 +1058,7 @@ function validBackup(db) {
   (account.categoryId!==undefined&&!categoryIds.has(account.categoryId))||(account.groupId!==undefined&&groupById.get(account.groupId)!==account.categoryId))||new Set(accounts.map(account=>account.id)).size!==accounts.length)return false;
  const accountIds=new Set(accounts.map(account=>account.id));
  if(!Object.values(collections).every(group=>Array.isArray(db[group])&&db[group].length<=20000&&db[group].every(validRow)&&new Set(db[group].map(row=>row.id)).size===db[group].length))return false;
- return db.transactions.every(x=>validDate(x.date)&&['income','expense'].includes(x.type)&&(x.balanceAdjustment===true?x.category==='Balance adjustment':x.balanceAdjustment===undefined&&allCategories.includes(x.category))&&validText(x.account)&&(!x.accountId||accountIds.has(x.accountId))&&
+ return db.transactions.every(x=>validDate(x.date)&&['income','expense'].includes(x.type)&&(x.balanceAdjustment===true?x.category==='Balance adjustment':x.balanceAdjustment===undefined&&(x.transfer!==undefined?validText(x.transfer)&&x.transfer.length>0&&x.category==='Transfer':allCategories.includes(x.category)))&&validText(x.account)&&(!x.accountId||accountIds.has(x.accountId))&&
    (!x.link||(['debt','subscription'].includes(x.link.kind)&&validText(x.link.id)&&(!x.link.renewalFrom||validDate(x.link.renewalFrom))&&(!x.link.renewalTo||validDate(x.link.renewalTo)))))&&
   db.debts.every(x=>['owe','owed'].includes(x.direction)&&sources.includes(x.source)&&(!x.due||validDate(x.due))&&validLead(x.lead)&&
    Array.isArray(x.payments)&&x.payments.every(entry=>validAmount(entry?.amount)&&validDate(entry.date)&&(!entry.txId||validText(entry.txId)))&&round(sum(x.payments,entry=>entry.amount))<=x.amount)&&
@@ -955,7 +1128,15 @@ document.addEventListener('focusin',event=>{const point=chartTarget(event);if(po
 document.addEventListener('focusout',hidePoint);
 document.addEventListener('pointerover',event=>{const point=chartTarget(event);if(point&&event.pointerType!=='touch')showPoint(point);});
 document.addEventListener('pointerout',event=>{if(event.target!==document.activeElement)hidePoint(event);});
-window.addEventListener('hashchange',()=>{if(modal.open)modal.close();render();$('#main').focus({preventScroll:true});});
+// Page changes morph instead of cut: the page slides in the direction of travel and the selected nav pill glides to its new place.
+const order=id=>pages.findIndex(p=>p[0]===id);
+window.addEventListener('hashchange',()=>{
+ if(modal.open)modal.close();
+ const from=lastPage, to=route(), go=()=>{render();$('#main').focus({preventScroll:true});};
+ if(!document.startViewTransition||from===to||matchMedia('(prefers-reduced-motion: reduce)').matches)return go();
+ document.documentElement.dataset.dir=order(to)<order(from)?'back':'forward';
+ {const vt=document.startViewTransition(go);vt.ready.catch(()=>{});vt.finished.catch(()=>{});}
+});
 $('#import-file').addEventListener('change',importBackup);
 document.querySelectorAll('[data-icon]').forEach(element=>{element.innerHTML=icon(element.dataset.icon);});
 function invalidateConversion(form) {
@@ -998,6 +1179,13 @@ document.addEventListener('click',event=>{
   case 'period':monthDialog();break;
   case 'reminders':remindersModal();break;
   case 'settings':settings();break;
+  case 'ai-settings':void aiSettings();break;
+  case 'ai-up':case 'ai-down':aiMove(id,action==='ai-up'?-1:1);break;
+  case 'ai-save':void aiSave();break;
+  case 'ai-test':void aiTest(id);break;
+  case 'ai-login':void aiLogin(id);break;
+  case 'ai-finish':void aiFinish(id);break;
+  case 'ai-logout':void aiLogout(id);break;
   case 'asset-category-add':assetCategoryForm();break;
   case 'asset-category-edit':assetCategoryForm(id);break;
   case 'asset-category-delete':removeAssetCategory(id);break;
@@ -1019,7 +1207,10 @@ document.addEventListener('click',event=>{
   case 'assistant-apply':applyAssistant();break;
   case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
-  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[4],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
+  case 'transfer':transferForm();break;
+  case 'budget-open':budgetDetail(id);break;
+  case 'plan-ask':window.FolioHome?.prefill?.(target.dataset.ask||'');location.hash='home';break;
+  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[3],pages[4],pages[5],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;
   case 'delete':removeRecord(kind,id);break;
   case 'legacy-import':importLegacy();break;
@@ -1047,3 +1238,12 @@ document.addEventListener('click',event=>{
 });
 
 render();
+// Today's page for the home screen: what you have, what went out today, and the plan's allowance if there is one.
+function ledger(){
+ if(!state||state.demo!==false)return null;
+ const day=today(),total=window.Folio.assets.trackedAssetTotal(state.accounts,state.transactions,state.investments??[],day);
+ const spent=sum(state.transactions.filter(t=>t.type==='expense'&&!t.balanceAdjustment&&!t.transfer&&t.date===day),base);
+ const s=state.plan?planStatus(state.plan,day):null,p=s&&!s.past?s:null;
+ return {total:dashboardReport(total),spent:dashboardReport(spent),left:p?dashboardReport(Math.max(0,p.left)):null};
+}
+window.FolioApp={pages,icon,toast,settings,openModal,render,ledger,state:()=>state,apply(workspace,revision){state=workspace;window.Folio.revision=revision;}};

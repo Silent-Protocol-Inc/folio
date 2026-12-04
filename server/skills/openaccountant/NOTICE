@@ -1,0 +1,2 @@
+Vendored from https://github.com/openaccountant/skills at commit f5abe38 (MIT, Copyright (c) 2026 Open Accountant).
+Unchanged copies; Folio adapts them at prompt time in server/skills/index.js (workspace data instead of Wilson tools, IDR, no US tax rules).

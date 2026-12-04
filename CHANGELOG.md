@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Settings → AI settings: choose which models answer Fio and in what order. Your own Codex (ChatGPT plan) or Claude (Claude plan) signed in on the server, any OpenAI-compatible model such as Ollama or LM Studio, or an OpenAI or Anthropic API key (stored encrypted). Test button per provider. See docs/AI.md.
+- Fio fixes its own rejected changes: Folio tells the model what failed and it gets two more tries; if it still can't, the reply says what blocked it.
+- E-wallet accounts (DANA, GoPay, OVO) are created as e-money, and a starting balance given to Fio is recorded as an opening balance.
+- Adding a transaction asks which account the money came from or went to, as one-tap choices, and remembers the last one you used.
+- The plan card counts only day-to-day spending: debt repayments, balance corrections and purchases a plan line already covers (Rokok under Rokok) no longer push it over plan, and amounts are whole rupiah.
+- Overview cards no longer touch each other, and the Accounts card keeps Transfer and Manage accounts on one row.
+- Opening a dialog is faster on phones (the header's frosted glass pauses while a dialog covers it).
+- CI presses every button on every page and fails if one takes longer than 500 ms to respond (`npm run test:press`).
+- Home is now a chat with the Folio agent: say what happened and it records transactions, pays subscriptions, sets budgets and goals, with Undo and a confirm step for deletes. Codex first, Claude Haiku as fallback. Five personas, saved memory, drawer with pages and chats, black theme with a light mode switch. See docs/AGENT.md.
 - SPT Coretax assistant (`#tax`): encrypted document uploads, optional Codex reading with review, a guided walkthrough with copy buttons, All Values search, an estimate with rule sources, revisions, carry-forward and a BPE archive. Needs `FOLIO_TAX_KEY`; see docs/TAX.md.
 - Codex can propose changes across the complete signed-in Folio workspace. Folio validates the result and requires explicit approval before the revision-checked save.
 - The assistant cannot access authentication records, credentials, the filesystem, shell commands, or raw database queries.
@@ -87,3 +96,20 @@ First open-source release.
 - Home-screen app: web app manifest, Apple touch icon and 192/512 px icons; responses carry Content-Length and icons are cacheable so iOS shows the real icon.
 - `deploy/backup.sh` for checked daily online backups.
 - Licensed under Apache-2.0.
+
+## 2026-12-04
+
+- Web Push reminders for bills and debts, home-screen badge, notification switch and Lock in the drawer.
+- 30-day sessions that renew when Folio opens.
+- Chat: streamed answers with live status, rich replies, glass header and + menu, proactive records, web search, attachments.
+- Agent uses Open Accountant finance playbooks (debt payoff, budgets, subscriptions, net worth and more).
+- Debts from chat keep amount, lender, interest and minimum.
+- Latest chat opens on every device; header sits lower under the status bar.
+- Fio is alive in the chat header: looks around with a head turn, blinks, squints, glances up while thinking, hops with ^^ when an answer lands, looks down while you type.
+- Photos stay readable for follow-up messages in the same chat (24 hours); Fio records what a screenshot shows.
+- Fio remembers the last 40 messages of a chat (was 8).
+- Transfers between your own accounts (Overview > Balance by category > Transfer, or ask Fio); not counted as income or spending.
+- Account names match one way only: "Blu BCA" never lands on "BCA".
+- Plan card on Overview (under the balance): Fio writes the monthly plan, the card shows what is left to spend today, spending money used and committed debts/bills.
+- Budgets: daily, weekly or monthly; optional tag (e.g. rokok) that counts tagged expenses; Transactions button lists what the budget counted. Transactions get tags; Fio adds a budget tag when the expense names it.
+- Overview: "Balance by category" is now "Accounts".

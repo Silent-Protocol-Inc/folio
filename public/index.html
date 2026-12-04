@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101118">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000">
 <meta name="description" content="Folio, your private personal finance workspace.">
 <title>Folio — Personal Finance</title><link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
@@ -10,9 +10,8 @@
 <body>
 <section class="auth-layout" id="auth-layout" aria-label="Folio sign-in">
 <div class="auth-art">
- <div class="auth-art-image" aria-hidden="true"></div>
- <a class="brand auth-brand" href="/" aria-label="Folio home"><img src="/mark.svg" width="42" height="42" alt="">folio<span>.</span></a>
- <div class="auth-art-copy"><h1>Your money.<br>Your workspace.</h1><p>See what you have, what you owe, and what you’re working toward.</p></div>
+ <div class="brand auth-brand"><img src="/mark.svg" width="42" height="42" alt="">folio<span>.</span></div>
+ <div class="auth-art-copy"><svg class="fio" viewBox="0 0 64 64" aria-hidden="true"><path class="fio-page" d="M14 8h26l12 12v30a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z"/><path class="fio-fold" d="M40 8v8a4 4 0 0 0 4 4h8z"/><g class="fio-eyes"><ellipse cx="23" cy="34" rx="3.2" ry="4.4"/><ellipse cx="37" cy="34" rx="3.2" ry="4.4"/></g></svg><h1>Just tell Folio.</h1><p>Say what you earned or spent. Fio keeps the books, watches the bills and tells you how you are doing.</p></div>
 </div>
 <div class="auth-side">
  <div class="auth-pane">
@@ -49,13 +48,13 @@
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell">
 <aside class="sidebar" aria-label="Sidebar">
-<a class="brand" href="#overview"><img src="mark.svg" width="38" height="38" alt="">folio<span>.</span></a>
+<a class="brand" href="#home"><img src="mark.svg" width="38" height="38" alt="">folio<span>.</span></a>
 <div class="workspace"><span class="ico" data-icon="wallet"></span><div><strong>Personal</strong><small>Workspace</small></div></div>
 <nav id="navigation" aria-label="Main navigation"></nav>
 <div class="side-foot"><button class="side-link" data-action="settings"><span data-icon="settings"></span>Settings</button><div class="profile"><span class="avatar" id="account-initial"></span><div><strong id="account-name"></strong><small>Personal workspace</small></div></div></div>
 </aside>
 <div class="stage">
-<header class="topbar"><a class="brand mobile-brand" href="#overview"><img src="mark.svg" width="32" height="32" alt="">folio<span>.</span></a><div class="breadcrumb">Workspace <span data-icon="chevron"></span><strong id="crumb">Overview</strong></div><div class="cluster"><button class="btn icon-button" data-action="reminders" aria-label="Reminders" title="Reminders"><span data-icon="bell"></span><i id="bell-dot" hidden></i></button><button class="btn primary" data-action="transaction"><span data-icon="plus"></span>Add transaction</button></div></header>
+<header class="topbar"><button type="button" class="round menu-btn" data-act="menu" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h11"/></svg></button><a class="brand mobile-brand" href="#home"><img src="mark.svg" width="32" height="32" alt="">folio<span>.</span></a><div class="breadcrumb">Workspace <span data-icon="chevron"></span><strong id="crumb">Overview</strong></div><div class="cluster"><button class="btn icon-button" data-action="reminders" aria-label="Reminders" title="Reminders"><span data-icon="bell"></span><i id="bell-dot" hidden></i></button><button class="btn primary" data-action="transaction"><span data-icon="plus"></span>Add transaction</button></div></header>
 <main id="main" tabindex="-1"></main>
 </div><nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation"></nav>
 </div>

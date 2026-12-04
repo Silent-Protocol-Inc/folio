@@ -64,7 +64,7 @@ export async function runCodex(prompt, mode = 'advice', files, model) {
 
 /**
  * Claude fallback through the Claude Code CLI signed in on this host (the owner's plan; no API key), the same way
- * TableTap runs its Claude jobs: cheapest model, no tools, no session kept, answer forced to the agent schema.
+ * a scheduled job would: cheapest model, no tools, no session kept, answer forced to the agent schema.
  */
 export async function runClaude(prompt, files, model) {
  const bin=process.env.FOLIO_CLAUDE_BIN||join(process.env.HOME||'','.npm-global/bin/claude');

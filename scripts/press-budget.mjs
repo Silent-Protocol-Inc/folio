@@ -145,6 +145,9 @@ for (const run of cfg.runs || [{}]) {
           return top && (top === e || e.contains(top) || top.contains(e)) ? 'ok' : 'covered';
         }, null, { timeout: 5000 }).catch(() => 'hidden');
         if (reach !== 'ok') { push({ ...row, status: 'SKIP', note: reach }); continue; }
+        // A submit on a form that fails its own HTML validation answers with the browser's message,
+        // which the page's DOM never shows.
+        const invalidSubmit = await el.evaluate(e => !!e.form && (e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) && !e.form.checkValidity()).catch(() => false);
         let navigated = false;
         page.on('framenavigated', f => { if (f === page.mainFrame()) navigated = true; });
         const clickWall = Date.now();
@@ -153,7 +156,12 @@ for (const run of cfg.runs || [{}]) {
         let r = null;
         while (Date.now() - clickWall < DONE_WINDOW) {
           await page.waitForTimeout(50);
-          if (navigated) break;
+          if (navigated) {
+            // history.pushState also fires framenavigated; the old document (press recorded) means it stayed in-page.
+            const same = await page.evaluate(() => window.__press?.t0 ?? null).catch(() => null);
+            if (same === null) break;
+            navigated = false;
+          }
           r = await page.evaluate(() => ({ ...window.__press, now: performance.now(), target: null })).catch(() => null);
           if (!r) { navigated = true; break; }
           if (r.first === null && r.t0 !== null && r.now - r.t0 > WINDOW) break;
@@ -177,7 +185,8 @@ for (const run of cfg.runs || [{}]) {
         const paint = Math.round(r.paint), response = r.first === null ? null : Math.round(r.first - r.t0);
         const done = r.progress === null || r.done === null ? null : Math.round(r.done - r.t0);
         let status = 'PASS', note = '';
-        if (response === null) { status = 'FAIL'; note = `no visible response in ${WINDOW} ms`; }
+        if (response === null && invalidSubmit) note = 'browser validation message';
+        else if (response === null) { status = 'FAIL'; note = `no visible response in ${WINDOW} ms`; }
         else if (response > cfg.budgetMs) { status = 'FAIL'; note = 'first response too late'; }
         else if (r.progress !== null && (done === null || done > cfg.budgetMs)) { status = 'WARN'; note = done === null ? `progress still shown after ${DONE_WINDOW / 1000} s` : `progress shown, done at ${done} ms`; }
         if (paint > cfg.budgetMs) { status = 'FAIL'; note = `${note ? note + '; ' : ''}paint ${paint} ms > ${cfg.budgetMs}`; }

@@ -335,7 +335,9 @@ function listen(){
  listening=new R();listening.lang=navigator.language||'id-ID';listening.interimResults=true;
  listening.onresult=e=>{draft=[...e.results].map(r=>r[0].transcript).join('');const t=root.querySelector('#ask');if(t){t.value=draft;sizeInput();}};
  listening.onend=()=>{listening=null;render();};listening.onerror=()=>{listening=null;A().toast('Voice input is not available here.');};
- listening.start();render();
+ // Show the listening state first: start() can block while the browser opens the microphone (press budget).
+ // The tap's user activation lasts seconds, so starting on the next task still counts as the tap.
+ render();setTimeout(()=>{try{listening?.start();}catch{listening=null;A().toast('Voice input is not available here.');render();}},0);
 }
 function onClick(e){
  const b=e.target.closest('[data-act]');if(!b)return;

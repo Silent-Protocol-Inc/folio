@@ -37,7 +37,7 @@ folio.sansyourways.xyz.
       model, key, URL, Test, sign-in buttons, status. Copy through humanizer.
       Accept: /web-design-guidelines clean, /browser-check 1440/390/light+dark, press gate passes.
 - [ ] Checkpoint: npm test, build, press gate, real Codex + Ollama-compatible run.
-- [ ] 6. Docs: docs/AI.md (providers, bridge, Ollama in Docker), README, CHANGELOG, .env.example.
+- [x] 6. Docs: docs/AI.md (providers, bridge, Ollama in Docker), README, CHANGELOG, .env.example.
 - [ ] 8. PUBLIC REPO ONLY (never on folio.sansyourways.xyz): redesign Fio home, side menu and + menu in Folio's own identity (/design-office), on the public branch only: today's
       layout reads as a copy of Dot. Accept: new composition and signature, not Dot's bubbles/pill
       menu/blur header; gates as task 5.

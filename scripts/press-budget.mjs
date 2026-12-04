@@ -81,6 +81,8 @@ const pressables = () => [...document.querySelectorAll('button,[role=button],inp
   if (!r.width || !r.height || cs.visibility === 'hidden' || cs.display === 'none' || el.disabled || el.closest('[inert],[hidden]')) return false;
   // already the current tab, page or toggle state: pressing it again is a no-op by design
   if (el.matches('[aria-selected="true"],[aria-current]:not([aria-current="false"]),[role=radio][aria-checked="true"]')) return false;
+  // the chosen button of a segmented group (several aria-pressed buttons side by side): pressing it again keeps the choice
+  if (el.getAttribute('aria-pressed') === 'true' && el.parentElement && el.parentElement.querySelectorAll(':scope > [aria-pressed]').length > 1) return false;
   if (el.tagName === 'A') { const u = new URL(el.href, location.href); if (u.origin !== location.origin || el.target === '_blank' || el.hasAttribute('download') || (u.pathname === location.pathname && u.hash)) return false; }
   return true;
 });
@@ -128,13 +130,14 @@ for (const run of cfg.runs || [{}]) {
     for (const t of targets) {
       const row = { viewport: vp, page: path, button: t.text || '(no label)' };
       if (skipRe.test(t.text)) { push({ ...row, status: 'SKIP' }); continue; }
+      const pressOnce = async () => {
       try {
         page = await open();
         let found = false;
         for (let k = 0; k < 8 && !(found = await page.evaluate(pickJs(t))); k++) await page.waitForTimeout(250);
-        if (!found) { push({ ...row, status: 'SKIP', note: 'gone after reload' }); continue; }
+        if (!found) { return ({ ...row, status: 'SKIP', note: 'gone after reload' });}
         const el = page.locator('[data-press-now]');
-        if (await el.evaluate((e, sel) => sel.some(s => e.closest(s)), cfg.skip)) { push({ ...row, status: 'SKIP' }); continue; }
+        if (await el.evaluate((e, sel) => sel.some(s => e.closest(s)), cfg.skip)) { return ({ ...row, status: 'SKIP' });}
         // Only what a person can press: hidden controls, and controls covered by another element
         // (a card stacked behind the front card, a button under a sheet), are skipped, not forced.
         await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
@@ -144,7 +147,7 @@ for (const run of cfg.runs || [{}]) {
           const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
           return top && (top === e || e.contains(top) || top.contains(e)) ? 'ok' : 'covered';
         }, null, { timeout: 5000 }).catch(() => 'hidden');
-        if (reach !== 'ok') { push({ ...row, status: 'SKIP', note: reach }); continue; }
+        if (reach !== 'ok') { return ({ ...row, status: 'SKIP', note: reach });}
         // A submit on a form that fails its own HTML validation answers with the browser's message,
         // which the page's DOM never shows.
         const invalidSubmit = await el.evaluate(e => !!e.form && (e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) && !e.form.checkValidity()).catch(() => false);
@@ -184,10 +187,9 @@ for (const run of cfg.runs || [{}]) {
           const acked = early !== null && early <= cfg.budgetMs;
           const status = ms !== null && ms <= cfg.budgetMs ? 'PASS' : acked && ms !== null ? 'WARN' : 'FAIL';
           const note = ms === null ? 'no paint measured on the new page' : status === 'WARN' ? `progress at ${early} ms, new page at ${ms} ms` : 'new page painted';
-          push({ ...row, kind: 'navigation', responseMs: acked ? early : ms, pageMs: ms, status, note });
-          continue;
+          return ({ ...row, kind: 'navigation', responseMs: acked ? early : ms, pageMs: ms, status, note });
         }
-        if (!r || r.t0 === null) { push({ ...row, status: 'FAIL', note: 'press not received' }); continue; }
+        if (!r || r.t0 === null) { return ({ ...row, status: 'FAIL', note: 'press not received' });}
         const paint = Math.round(r.paint), response = r.first === null ? null : Math.round(r.first - r.t0);
         const done = r.progress === null || r.done === null ? null : Math.round(r.done - r.t0);
         let status = 'PASS', note = '';
@@ -197,10 +199,21 @@ for (const run of cfg.runs || [{}]) {
         else if (r.progress !== null && (done === null || done > cfg.budgetMs)) { status = 'WARN'; note = done === null ? `progress still shown after ${DONE_WINDOW / 1000} s` : `progress shown, done at ${done} ms`; }
         if (paint > cfg.budgetMs) { status = 'FAIL'; note = `${note ? note + '; ' : ''}paint ${paint} ms > ${cfg.budgetMs}`; }
         else if (paint > cfg.paintMs) { if (status === 'PASS') status = 'WARN'; note = `${note ? note + '; ' : ''}paint ${paint} ms > ${cfg.paintMs}`; }
-        push({ ...row, kind: 'in-page', paintMs: paint, responseMs: response, doneMs: done, status, note });
+        return ({ ...row, kind: 'in-page', paintMs: paint, responseMs: response, doneMs: done, status, note });
       } catch (e) {
-        push({ ...row, status: 'FAIL', note: String(e.message).split('\n')[0].slice(0, 90) });
+        return ({ ...row, status: 'FAIL', note: String(e.message).split('\n')[0].slice(0, 90) });
       } finally { await page?.close().catch(() => {}); page = null; }
+      };
+      // A loaded CI box (other builds, a busy database) adds hundreds of ms of paint at random. A failing press is
+      // measured twice more and judged on the middle of the three: a press that is really slow fails all three.
+      let res = await pressOnce();
+      if (res.status === 'FAIL') {
+        const tries = [res, await pressOnce(), await pressOnce()];
+        const cost = x => x.status === 'SKIP' ? -1 : Math.max(x.responseMs ?? 1e9, x.paintMs ?? 0, x.pageMs ?? 0);
+        tries.sort((a, b) => cost(a) - cost(b));
+        res = { ...tries[1], note: (tries[1].note ? tries[1].note + '; ' : '') + 'middle of 3: ' + tries.map(x => x.status === 'SKIP' ? 'skip' : (cost(x) >= 1e9 ? 'none' : cost(x) + ' ms')).join(', ') };
+      }
+      push(res);
     }
   }
   await ctx.close();

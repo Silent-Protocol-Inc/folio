@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Settings → AI settings: choose which models answer Fio and in what order. Your own Codex (ChatGPT plan) or Claude (Claude plan) signed in on the server, any OpenAI-compatible model such as Ollama or LM Studio, or an OpenAI or Anthropic API key (stored encrypted). Test button per provider. See docs/AI.md.
+- Fio fixes its own rejected changes: Folio tells the model what failed and it gets two more tries; if it still can't, the reply says what blocked it.
+- E-wallet accounts (DANA, GoPay, OVO) are created as e-money, and a starting balance given to Fio is recorded as an opening balance.
 - Adding a transaction asks which account the money came from or went to, as one-tap choices, and remembers the last one you used.
 - The plan card counts only day-to-day spending: debt repayments, balance corrections and purchases a plan line already covers (Rokok under Rokok) no longer push it over plan, and amounts are whole rupiah.
 - Overview cards no longer touch each other, and the Accounts card keeps Transfer and Manage accounts on one row.

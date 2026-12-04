@@ -235,7 +235,10 @@ function planStatus(plan,day=today()){
  // Spending money is what is left after commitments: debt repayments and balance corrections never count
  // against it, and 'Other' is too broad to mark a whole category as committed.
  const committed=new Set(plan.items.map(item=>item.category).filter(category=>category&&category!=='Other'));
- const flex=operational(inMonth(plan.month)).filter(item=>item.type==='expense'&&!item.link&&!item.balanceAdjustment&&!['Debt payment','Balance adjustment'].includes(item.category)&&!committed.has(item.category));
+ // A plan line filed under 'Other' (say "Rokok") covers spending whose title or tag carries its name.
+ const named=plan.items.filter(item=>!item.category||item.category==='Other').map(item=>item.label.toLowerCase()).filter(Boolean);
+ const covered=item=>named.some(n=>item.title.toLowerCase().includes(n)||(item.tags||[]).some(t=>t.toLowerCase()===n));
+ const flex=operational(inMonth(plan.month)).filter(item=>item.type==='expense'&&!item.link&&!item.balanceAdjustment&&!['Debt payment','Balance adjustment'].includes(item.category)&&!committed.has(item.category)&&!covered(item));
  const spent=sum(flex,base), before=sum(flex.filter(item=>item.date<day),base), todaySpent=sum(flex.filter(item=>item.date===day),base);
  const [y,m]=plan.month.split('-').map(Number), days=new Date(y,m,0).getDate();
  const current=day.slice(0,7)===plan.month, daysLeft=current?days-Number(day.slice(8))+1:0;

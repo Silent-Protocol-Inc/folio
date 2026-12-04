@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Adding a transaction asks which account the money came from or went to, as one-tap choices, and remembers the last one you used.
-- The plan card counts only day-to-day spending: debt repayments and balance corrections no longer push it over plan, and amounts are whole rupiah.
+- The plan card counts only day-to-day spending: debt repayments, balance corrections and purchases a plan line already covers (Rokok under Rokok) no longer push it over plan, and amounts are whole rupiah.
 - Overview cards no longer touch each other, and the Accounts card keeps Transfer and Manage accounts on one row.
 - Opening a dialog is faster on phones (the header's frosted glass pauses while a dialog covers it).
 - CI presses every button on every page and fails if one takes longer than 500 ms to respond (`npm run test:press`).

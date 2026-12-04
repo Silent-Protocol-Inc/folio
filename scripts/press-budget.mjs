@@ -162,8 +162,9 @@ for (const run of cfg.runs || [{}]) {
             if (same === null) break;
             navigated = false;
           }
-          r = await page.evaluate(() => ({ ...window.__press, now: performance.now(), target: null })).catch(() => null);
-          if (!r) { navigated = true; break; }
+          const next = await page.evaluate(() => ({ ...window.__press, now: performance.now(), target: null })).catch(() => null);
+          if (!next) { navigated = true; break; }
+          r = next;
           if (r.first === null && r.t0 !== null && r.now - r.t0 > WINDOW) break;
           if (r.first !== null && (r.progress === null ? r.now - r.first > 300 : r.done !== null)) break;
         }
@@ -178,7 +179,12 @@ for (const run of cfg.runs || [{}]) {
             return null;
           }).catch(() => null);
           const ms = fcp ? Math.round(fcp - clickWall) : null;
-          push({ ...row, kind: 'navigation', responseMs: ms, status: ms === null ? 'FAIL' : ms <= cfg.budgetMs ? 'PASS' : 'FAIL', note: ms === null ? 'no paint measured on the new page' : 'new page painted' });
+          // The old page showing progress (a loading bar) in time is a response; the page time stays reported.
+          const early = r && r.t0 !== null && r.first !== null ? Math.round(r.first - r.t0) : null;
+          const acked = early !== null && early <= cfg.budgetMs;
+          const status = ms !== null && ms <= cfg.budgetMs ? 'PASS' : acked && ms !== null ? 'WARN' : 'FAIL';
+          const note = ms === null ? 'no paint measured on the new page' : status === 'WARN' ? `progress at ${early} ms, new page at ${ms} ms` : 'new page painted';
+          push({ ...row, kind: 'navigation', responseMs: acked ? early : ms, pageMs: ms, status, note });
           continue;
         }
         if (!r || r.t0 === null) { push({ ...row, status: 'FAIL', note: 'press not received' }); continue; }

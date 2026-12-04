@@ -1238,4 +1238,12 @@ document.addEventListener('click',event=>{
 });
 
 render();
-window.FolioApp={pages,icon,toast,settings,openModal,render,state:()=>state,apply(workspace,revision){state=workspace;window.Folio.revision=revision;}};
+// Today's page for the home screen: what you have, what went out today, and the plan's allowance if there is one.
+function ledger(){
+ if(!state||state.demo!==false)return null;
+ const day=today(),total=window.Folio.assets.trackedAssetTotal(state.accounts,state.transactions,state.investments??[],day);
+ const spent=sum(state.transactions.filter(t=>t.type==='expense'&&!t.balanceAdjustment&&!t.transfer&&t.date===day),base);
+ const s=state.plan?planStatus(state.plan,day):null,p=s&&!s.past?s:null;
+ return {total:dashboardReport(total),spent:dashboardReport(spent),left:p?dashboardReport(Math.max(0,p.left)):null};
+}
+window.FolioApp={pages,icon,toast,settings,openModal,render,ledger,state:()=>state,apply(workspace,revision){state=workspace;window.Folio.revision=revision;}};

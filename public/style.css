@@ -475,3 +475,85 @@ body.is-home .quick{bottom:auto}
 .ai-provider .panel-title>.cluster{flex-wrap:nowrap;flex:none;gap:6px}
 .ai-provider .panel-title>.cluster .icon-button{inline-size:40px;block-size:40px}
 @media (max-width:600px){.ai-provider .form-grid>label{grid-column:1/-1}}
+
+/* ===== Folio ledger home (public design) =====
+   Folio is a ledger, so home reads as today's page of one: a running head (wordmark, date, page of the
+   year), what you have today as a ruled ledger strip, prompts as ruled lines, Fio's answers written on the
+   page against a violet margin rule, your lines as slips on the right. Nothing is centred on a mascot. */
+.home-top{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--stroke);background:var(--bg);backdrop-filter:none}
+.home-top .round{inline-size:40px;block-size:40px;background:none;box-shadow:none;border:1px solid var(--stroke)}
+.folio-head{display:flex;flex-direction:column;line-height:1.1;min-width:0}
+.folio-word{font-weight:700;letter-spacing:-.04em;font-size:1.22rem}.folio-word i{font-style:normal;color:var(--brand)}
+.folio-date{font:500 .74rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-top .persona-chip{align-self:center;padding:6px 12px 6px 6px;min-height:40px;gap:6px;border-radius:12px;background:none}
+.home-top .persona-chip .fio{inline-size:28px;block-size:28px}
+.home-page{flex:1;display:flex;flex-direction:column;gap:6px;padding:26px 0 18px;text-align:left}
+.home-page h1{font-size:clamp(1.6rem,5vw,2.1rem);letter-spacing:-.04em;font-weight:650;animation:rise var(--spring-t) var(--spring) .04s both}
+.home-page .hello-sub{color:var(--muted)}
+.ledger{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));margin:20px 0 6px;border-block:1px solid var(--stroke2)}
+.ledger-cell{padding:12px 12px 12px 0;display:grid;gap:4px}
+.ledger-cell+.ledger-cell{padding-left:12px;border-left:1px solid var(--stroke)}
+.ledger dt{font-size:.74rem;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.ledger dd{margin:0;font:600 1.02rem/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger .is-plan dd{color:var(--green)}
+.page-rule{margin:22px 0 2px;font-size:.74rem;font-weight:600;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.prompts{list-style:none;margin:0;padding:0}
+.prompts li+li{border-top:1px solid var(--stroke)}
+.prompt{display:grid;grid-template-columns:32px 1fr 20px;align-items:center;gap:12px;inline-size:100%;padding:13px 2px;border:0;background:none;text-align:left;color:var(--text)}
+.prompt-ico{display:grid;place-items:center;inline-size:32px;block-size:32px;border-radius:9px;background:var(--panel2);color:var(--brand)}
+.prompt-ico svg{inline-size:17px;block-size:17px}
+.prompt-text{display:grid;gap:2px;min-width:0}.prompt-text b{font-weight:600}.prompt-text small{color:var(--muted);font-size:.86rem}
+.prompt-go{color:var(--faint);transition:transform .25s var(--spring),color .2s}.prompt-go svg{inline-size:18px;block-size:18px}
+@media (hover:hover){.prompt:hover .prompt-go{transform:translateX(3px);color:var(--brand)}}
+.prompt:active{background:var(--hover)}
+/* Thread: Fio writes on the page, you hand in slips. */
+.bubble{background:none;border-radius:0;padding:2px 0 2px 16px;border-left:2px solid var(--brand)}
+.msg.bot{max-width:min(94%,640px)}
+.msg.user p{background:none;color:var(--text);border:1px solid var(--stroke2);border-radius:14px 14px 4px 14px;padding:10px 14px}
+.bubble .msg-changes{border-top:1px dashed var(--stroke2)}
+.typing .bubble{padding:4px 0 4px 16px}
+/* Composer: a docked writing line, not a floating pill. */
+.composer{border-radius:16px;padding:6px 6px 6px 4px}
+.composer textarea::placeholder{text-align:left}
+/* + sheet: a card above the composer with labelled rows. */
+.quick{display:block;padding:14px;border:1px solid var(--stroke2);border-radius:16px;background:var(--panel);box-shadow:0 18px 40px #0000004d}
+.quick-h{margin:0 0 8px;font-size:.72rem;font-weight:600;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.quick-h+.quick-text{margin-top:0}
+.quick-files{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px}
+.quick-file{display:grid;justify-items:center;gap:6px;padding:12px 6px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel2);font-size:.86rem}
+.quick-text{display:grid;gap:0}
+.quick-item{display:flex;align-items:center;gap:10px;border:0;border-radius:0;background:none;padding:11px 2px;min-height:44px;text-align:left}
+.quick-item+.quick-item{border-top:1px solid var(--stroke)}
+.qi-mark{display:grid;place-items:center;inline-size:22px;block-size:22px;border-radius:6px;background:var(--panel2);font:600 .9rem/1 ui-monospace,monospace;color:var(--brand)}
+/* Index (side menu): brand line, pages as a two-column contents table, chats as ruled rows with a date. */
+.index-head{display:flex;align-items:center;gap:10px;padding:0 4px 16px;margin-bottom:12px;border-bottom:1px solid var(--stroke)}
+.index-head img{border-radius:8px}
+.index-label{margin-left:auto;font:500 .74rem/1 ui-monospace,monospace;color:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+.drawer-nav{grid-template-columns:1fr 1fr;gap:6px}
+.drawer-link{border:1px solid var(--stroke);border-radius:12px;padding:10px;gap:8px;font-size:.92rem;min-height:44px}
+.drawer-link svg{inline-size:18px;block-size:18px;color:var(--brand)}
+.drawer-link[aria-current]{border-color:var(--brand);background:var(--sel)}
+.drawer-chats h2{font-size:.74rem;font-weight:600;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.chat-link{display:flex;align-items:baseline;gap:10px;border-radius:0;padding:11px 4px}
+#chat-list li+li .chat-link{border-top:1px solid var(--stroke)}
+.chat-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.chat-when{flex:none;font:500 .74rem/1 ui-monospace,monospace;color:var(--faint)}
+.chat-link[aria-current]{background:none;color:var(--brand)}
+@media (forced-colors:active){.bubble{border-left-color:CanvasText}.drawer-link[aria-current]{border-color:Highlight}}
+@media (prefers-reduced-motion:reduce){.prompt-go{transition:none}}
+.home-top .persona-chip{flex-direction:row;justify-self:end}.home-top .persona-chip .fio{margin:0}
+.quick{width:min(340px,calc(100% - 32px));-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--panel)}
+.quick[hidden]{display:none}
+.quick-text{padding:0;border-top:0}
+.quick-text .quick-item{border-radius:0;font-size:.95rem;padding:11px 2px;min-height:44px;inline-size:100%;border:0}
+.quick-text .quick-item+.quick-item{border-top:1px solid var(--stroke)}
+.quick-file{text-align:center}
+.qf-ico{inline-size:auto;block-size:auto;border-radius:0;background:none;color:var(--brand)}
+.drawer-foot{border-top:1px solid var(--stroke);padding-top:12px;gap:8px}
+.drawer-foot .pill-new{border-radius:12px;background:var(--brand);color:#fff}
+.drawer-tools{border:0;background:none;padding:0;gap:2px}
+.drawer-tools .round{border-radius:10px}
+.drawer-link svg{color:var(--brand)}
+.chat-link[aria-current]{color:var(--text);box-shadow:inset 2px 0 0 var(--brand);padding-left:10px}
+.qi-mark{color:var(--text)}
+@media(min-width:781px){.folio-head .folio-word{display:none}.folio-date{font-size:.8rem}}

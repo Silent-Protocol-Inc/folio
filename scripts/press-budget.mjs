@@ -137,7 +137,12 @@ for (const run of cfg.runs || [{}]) {
         for (let k = 0; k < 8 && !(found = await page.evaluate(pickJs(t))); k++) await page.waitForTimeout(250);
         if (!found) { return ({ ...row, status: 'SKIP', note: 'gone after reload' });}
         const el = page.locator('[data-press-now]');
-        if (await el.evaluate((e, sel) => sel.some(s => e.closest(s)), cfg.skip)) { return ({ ...row, status: 'SKIP' });}
+        // The page can re-render between marking and pressing (an app resuming its last state): the marked node is gone.
+        const isSkipped = () => el.evaluate((e, sel) => sel.some(s => e.closest(s)), cfg.skip, { timeout: 3000 }).catch(() => null);
+        let skipped = await isSkipped();
+        if (skipped === null) { await page.waitForTimeout(800); if (await page.evaluate(pickJs(t))) skipped = await isSkipped(); }
+        if (skipped === null) return ({ ...row, status: 'SKIP', note: 'gone after reload' });
+        if (skipped) { return ({ ...row, status: 'SKIP' });}
         // Only what a person can press: hidden controls, and controls covered by another element
         // (a card stacked behind the front card, a button under a sheet), are skipped, not forced.
         await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});

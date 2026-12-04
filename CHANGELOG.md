@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Adding a transaction asks which account the money came from or went to, as one-tap choices, and remembers the last one you used.
+- The plan card counts only day-to-day spending: debt repayments and balance corrections no longer push it over plan, and amounts are whole rupiah.
+- Overview cards no longer touch each other, and the Accounts card keeps Transfer and Manage accounts on one row.
+- Opening a dialog is faster on phones (the header's frosted glass pauses while a dialog covers it).
+- CI presses every button on every page and fails if one takes longer than 500 ms to respond (`npm run test:press`).
 - Home is now a chat with the Folio agent: say what happened and it records transactions, pays subscriptions, sets budgets and goals, with Undo and a confirm step for deletes. Codex first, Claude Haiku as fallback. Five personas, saved memory, drawer with pages and chats, black theme with a light mode switch. See docs/AGENT.md.
 - SPT Coretax assistant (`#tax`): encrypted document uploads, optional Codex reading with review, a guided walkthrough with copy buttons, All Values search, an estimate with rule sources, revisions, carry-forward and a BPE archive. Needs `FOLIO_TAX_KEY`; see docs/TAX.md.
 - Codex can propose changes across the complete signed-in Folio workspace. Folio validates the result and requires explicit approval before the revision-checked save.

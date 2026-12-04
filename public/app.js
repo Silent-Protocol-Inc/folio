@@ -144,7 +144,7 @@ const attr=item=>'data-id="'+safe(item.id)+'"';
 const chip=(label,tone='')=>'<span class="chip '+tone+'">'+safe(label)+'</span>';
 const empty=text=>'<p class="empty">'+safe(text)+'</p>';
 const title=(name,description,extra='')=>'<header class="page-heading"><div><h1>'+safe(name)+'</h1><p>'+safe(description)+'</p></div>'+extra+'</header>';
-const panelTitle=(name,description,extra='')=>'<div class="panel-title"><div><h2>'+safe(name)+'</h2>'+(description?'<p>'+safe(description)+'</p>':'')+'</div>'+extra+'</div>';
+const panelTitle=(name,description,extra='')=>'<div class="panel-title"><div><h2>'+safe(name)+'</h2>'+(description?'<p>'+safe(description)+'</p>':'')+'</div>'+(extra?'<div class="panel-actions">'+extra+'</div>':'')+'</div>';
 const section=(name,description,body,extra='')=>'<section class="panel">'+panelTitle(name,description,extra)+body+'</section>';
 const monthControl=()=>'<div class="periods">'+iconButton('previous-month','Previous month','left')+button('period',monthLabel(month),'calendar')+iconButton('next-month','Next month','chevron')+'</div>';
 const progress=(percent,label)=>'<div class="progress '+(percent>100?'over':'')+'" role="progressbar" aria-label="'+safe(label)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.min(100,Math.max(0,percent)))+'"><span style="width:'+Math.min(100,Math.max(0,percent))+'%"></span></div>';
@@ -232,13 +232,15 @@ function overview() {
 // payments (link) and not in a category a committed line names. Today's allowance spreads what is left over the
 // days remaining, so a cheap day raises tomorrow's number and an expensive one lowers it.
 function planStatus(plan,day=today()){
- const committed=new Set(plan.items.map(item=>item.category).filter(Boolean));
- const flex=operational(inMonth(plan.month)).filter(item=>item.type==='expense'&&!item.link&&!committed.has(item.category));
+ // Spending money is what is left after commitments: debt repayments and balance corrections never count
+ // against it, and 'Other' is too broad to mark a whole category as committed.
+ const committed=new Set(plan.items.map(item=>item.category).filter(category=>category&&category!=='Other'));
+ const flex=operational(inMonth(plan.month)).filter(item=>item.type==='expense'&&!item.link&&!item.balanceAdjustment&&!['Debt payment','Balance adjustment'].includes(item.category)&&!committed.has(item.category));
  const spent=sum(flex,base), before=sum(flex.filter(item=>item.date<day),base), todaySpent=sum(flex.filter(item=>item.date===day),base);
  const [y,m]=plan.month.split('-').map(Number), days=new Date(y,m,0).getDate();
  const current=day.slice(0,7)===plan.month, daysLeft=current?days-Number(day.slice(8))+1:0;
- const perDay=current?Math.max(0,plan.spend-before)/daysLeft:0;
- return {spent,perDay,left:perDay-todaySpent,daysLeft,current,past:plan.month<day.slice(0,7),committed:sum(plan.items,item=>item.amount)};
+ const perDay=current?Math.floor(Math.max(0,plan.spend-before)/daysLeft):0; // whole rupiah: IDR has no cents
+ return {spent,perDay,left:Math.round(perDay-todaySpent),daysLeft,current,past:plan.month<day.slice(0,7),committed:sum(plan.items,item=>item.amount)};
 }
 function planCard(){
  const plan=state.plan, ask=text=>button('plan-ask','Ask Fio','','text-button','data-ask="'+safe(text)+'"');
@@ -725,16 +727,21 @@ function recordForm(kind,id) {
  const limitLabel=({debt:'Original amount',goal:'Savings target',budget:'Monthly limit'})[kind]||'Amount';
  const moneyFields=amountField(limitLabel,item.amount)+select('Currency','currency',currencies,item.currency,fixedCurrency?'disabled':'')+rateFields;
  const date=(label,required=false)=>dateField(label,'due',item.due,required);
+ const lastAccount=state.accounts.some(source=>source.id===localStorage.getItem('folio:lastAccount'))?localStorage.getItem('folio:lastAccount'):state.accounts[0]?.id;
+ const chosenAccount=existing?item.accountId||'':lastAccount;
+ const accountChoices=[...(existing&&!item.accountId?[['',item.account?'Unassigned · '+item.account:'Unassigned']]:[]),...state.accounts.map(source=>[source.id,source.name])];
  const account=state.accounts.length
-  ?select('Money source','accountId',[['',item.account?'Unassigned · '+item.account:'Unassigned'],...state.accounts.map(source=>[source.id,source.name])],item.accountId||'')+'<input type="hidden" name="account" value="'+safe(item.account||'')+'">'
+  ?(kind==='transaction'
+   ?'<fieldset class="wide account-choice"><legend>Money source</legend><div class="choice-pills">'+accountChoices.map(([value,label])=>'<label class="choice-pill"><input type="radio" name="accountId" value="'+safe(value)+'"'+(value===chosenAccount?' checked':'')+(value?' required':'')+'><span>'+safe(label)+'</span></label>').join('')+'</div></fieldset>'
+   :select('Money source','accountId',[['',item.account?'Unassigned · '+item.account:'Unassigned'],...state.accounts.map(source=>[source.id,source.name])],item.accountId||''))+'<input type="hidden" name="account" value="'+safe(item.account||'')+'">'
   :field('Account or wallet','account',item.account,'text','maxlength="120" placeholder="Bank, cash, e-wallet…"');
  let fields;
  if(kind==='transaction'){
   const type=item.type||'expense';
   const adjustment=item.balanceAdjustment;
-  fields=nameField+select(adjustment?'Correction direction':'Type','type',[['expense',adjustment?'Decrease':'Expense'],['income',adjustment?'Increase':'Income']],type,linked?'disabled':'')+
+  fields=nameField+select(adjustment?'Correction direction':'Type','type',[['expense',adjustment?'Decrease':'Expense'],['income',adjustment?'Increase':'Income']],type,linked?'disabled':'')+account+
    (adjustment?'<input type="hidden" name="category" value="Balance adjustment"><p class="form-note">Recorded as a balance correction, not income or spending.</p>':select('Category','category',type==='income'?incomeCategories:expenseCategories,item.category,linked?'disabled':''))+moneyFields+
-   dateField('Date','date',item.date||today(),true,today())+account+(adjustment?'':field('Tags','tags',(item.tags||[]).join(', '),'text','maxlength="120" placeholder="Optional, for example rokok"'))+notesField(item.note);
+   dateField('Date','date',item.date||today(),true,today())+(adjustment?'':field('Tags','tags',(item.tags||[]).join(', '),'text','maxlength="120" placeholder="Optional, for example rokok"'))+notesField(item.note);
   if(linked)fields+='<p class="form-note wide">'+safe(linked.kind==='debt'?'Amount changes also update the debt balance.':'This renewal is linked to the subscription tracker.')+'</p>';
  }
  if(kind==='debt')fields=nameField+select('Direction','direction',[['owe','I owe'],['owed','Owed to me']],item.direction||'owe',item.payments?.length?'disabled':'')+select('Source','source',sources,item.source||'Person')+moneyFields+date('Due date')+lead+notesField(item.note)+history(item.payments,'Payment history',item.currency);
@@ -770,6 +777,7 @@ function recordForm(kind,id) {
    const selected=state.accounts.find(source=>source.id===values.accountId);
    record.account=selected?.name||(values.account||'').trim();
    if(selected)record.accountId=selected.id;else delete record.accountId;
+   if(selected)localStorage.setItem('folio:lastAccount',selected.id);
   }
   if(kind==='debt')Object.assign(record,{payments:item.payments||[],lead:Number(values.lead)});
   if(kind==='subscription')Object.assign(record,{lead:Number(values.lead),anchor:item.due===values.due?item.anchor||Number(values.due.slice(-2)):Number(values.due.slice(-2))});

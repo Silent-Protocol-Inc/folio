@@ -35,6 +35,30 @@ jobs:
       - name: Dependency audit (runtime dependencies)
         run: npm audit --omit=dev --audit-level=high
 
+  press:
+    name: Press budget (every press answers in 500 ms)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Playwright and Chromium (CI only, not a project dependency)
+        run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Press every button on every page (throwaway SQLite, synthetic account)
+        run: npm run test:press
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: press-budget-report
+          path: press-budget-report.json
+          if-no-files-found: ignore
+
   scripts:
     name: Install scripts
     runs-on: ubuntu-latest

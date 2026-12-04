@@ -445,3 +445,19 @@ body.is-home .quick{bottom:auto}
 .plan-meta{display:flex;justify-content:space-between;color:var(--muted);font-size:.85rem;margin:8px 0 0}
 .plan-lines{margin-top:16px;display:grid;gap:2px}
 .plan-lines>small{color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+/* Cards stacked straight in a page keep the same rhythm as the hero above them; title actions stay together on the right. */
+.enter>.panel+.panel{margin-top:15px}
+.panel-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 14px;flex:none}
+/* Money source as one-tap choices (radio pills): the account an income or expense belongs to. */
+.account-choice{border:0;padding:0;margin:0;min-width:0}
+.account-choice legend{padding:0;margin-bottom:6px;color:var(--text2);font-size:.81rem;font-weight:555}
+.choice-pills{display:flex;flex-wrap:wrap;gap:8px}
+.choice-pill{position:relative;display:inline-flex;margin:0}
+.choice-pill input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.choice-pill span{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--stroke2);background:var(--panel2);color:var(--text);font-size:.9rem;font-weight:550;transition:background-color .15s,border-color .15s}
+.choice-pill input:checked+span{background:var(--text);color:var(--bg);border-color:var(--text)}
+.choice-pill input:focus-visible+span{outline:2px solid var(--focus,var(--text));outline-offset:2px}
+@media(max-width:760px){.enter>.panel+.panel{margin-top:10px}}
+/* The header's frosted glass is hidden under the dialog overlay; blurring it again on every frame of the open is
+   the costliest part of opening a dialog on phones without a fast GPU (press budget). */
+:root:has(dialog[open]) .topbar{-webkit-backdrop-filter:none;backdrop-filter:none}

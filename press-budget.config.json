@@ -1,0 +1,12 @@
+{
+  "budgetMs": 500,
+  "paintMs": 200,
+  "maxPerPage": 15,
+  "skipText": "log ?out|sign ?out|lock|delete|remove|reset|send|clear all|new chat|turn on reminders|notifications",
+  "report": "press-budget-report.json",
+  "runs": [
+    { "pages": ["/"], "viewports": ["phone", "desktop"] },
+    { "storageState": "state.json", "viewports": ["desktop", "phone"],
+      "pages": ["/#home", "/#overview", "/#transactions", "/#budgets", "/#investments", "/#debts", "/#subscriptions", "/#goals", "/#converter", "/#tax", "/#settings"] }
+  ]
+}

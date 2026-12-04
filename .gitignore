@@ -10,3 +10,4 @@ data/
 *.sqlite-shm
 backups/
 *.bak
+press-budget-report.json

@@ -9,7 +9,7 @@ import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { openDatabase } from './database.mjs';
 import { bind } from './sqlite.mjs';
-import { runClaude, runCodex } from './codex-provider.mjs';
+import { cliControl, runClaude, runCodex } from './codex-provider.mjs';
 import { sendNotification } from 'web-push';
 import worker from '../dist/server/index.js';
 
@@ -25,9 +25,9 @@ const host = process.env.FOLIO_HOST || '127.0.0.1';
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('PORT must be between 1 and 65535.');
 const codexCli = process.env.FOLIO_CODEX_PROVIDER === 'cli';
 const codexSocket = process.env.FOLIO_CODEX_SOCKET;
-function runCodexBridge(prompt,mode='advice',files) {
+function runCodexBridge(prompt,mode='advice',files,model) {
  return new Promise((resolve,reject)=>{
-  const body=JSON.stringify({prompt,mode,...(files?{files}:{})});
+  const body=JSON.stringify({prompt,mode,...(files?{files}:{}),...(model?{model}:{})});
   const request=httpRequest({socketPath:codexSocket,path:'/advice',method:'POST',headers:{'content-type':'application/json','content-length':Buffer.byteLength(body)}},response=>{
    let result='';response.setEncoding('utf8');response.on('data',chunk=>{result+=chunk;if(result.length>1_000_000)request.destroy(Error('Codex bridge response is too large.'));});
    response.on('end',()=>response.statusCode===200?resolve(result):reject(Error('Codex bridge failed.')));
@@ -35,14 +35,26 @@ function runCodexBridge(prompt,mode='advice',files) {
   request.setTimeout(mode==='tax'?245000:125000,()=>request.destroy(Error('Codex bridge timed out.')));request.once('error',reject);request.end(body);
  });
 }
+function controlBridge(action,kind,code) {
+ return new Promise((resolve,reject)=>{
+  const body=JSON.stringify({action,kind,code});
+  const request=httpRequest({socketPath:codexSocket,path:'/control',method:'POST',headers:{'content-type':'application/json','content-length':Buffer.byteLength(body)}},response=>{
+   let result='';response.setEncoding('utf8');response.on('data',c=>{result+=c;});
+   response.on('end',()=>{try{const j=JSON.parse(result);response.statusCode===200?resolve(j):reject(Error(j.error||'Bridge failed.'));}catch{reject(Error('The Folio bridge is older than this app; restart it.'));}});
+  });
+  request.setTimeout(40000,()=>request.destroy(Error('Bridge timed out.')));request.once('error',reject);request.end(body);
+ });
+}
 const db = openDatabase();
 const env = { DB: bind(db), FOLIO_ORIGIN: site.origin,
- FOLIO_CODEX_RUN: codexCli?((prompt,mode,files)=>mode==='claude-agent'?runClaude(prompt,files):runCodex(prompt,mode,files)):(codexSocket?runCodexBridge:undefined),
+ FOLIO_CODEX_RUN: codexCli?((prompt,mode,files,model)=>mode==='claude-agent'?runClaude(prompt,files,model):runCodex(prompt,mode,files,model)):(codexSocket?runCodexBridge:undefined),
+ FOLIO_AI_CONTROL: codexCli?cliControl:(codexSocket?controlBridge:undefined),
  FOLIO_OPENAI_API_KEY: process.env.FOLIO_OPENAI_API_KEY,
  FOLIO_CODEX_MODEL: process.env.FOLIO_CODEX_MODEL,
  FOLIO_ANTHROPIC_API_KEY: process.env.FOLIO_ANTHROPIC_API_KEY,
  FOLIO_CLAUDE_MODEL: process.env.FOLIO_CLAUDE_MODEL,
  FOLIO_TAX_KEY: process.env.FOLIO_TAX_KEY,
+ FOLIO_SECRET_KEY: process.env.FOLIO_SECRET_KEY,
  FOLIO_VAPID_PUBLIC: process.env.FOLIO_VAPID_PUBLIC,
  // Web Push lives here (Node crypto); the app only hands over a subscription and a payload. Returns the push service status.
  FOLIO_PUSH_SEND: process.env.FOLIO_VAPID_PUBLIC && process.env.FOLIO_VAPID_PRIVATE ? (sub, payload) => sendNotification(sub, payload, {

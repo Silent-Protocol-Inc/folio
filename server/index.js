@@ -7,6 +7,7 @@
 import {admissibleWorkspace} from './workspace-schema.js';
 import {taxApi} from './tax.js';
 import {agentApi} from './agent.js';
+import {aiSettingsApi} from './ai-settings.js';
 import {pushApi,pushDue} from './push.js';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {checkPassword,fingerprint,fromBase64,hashPassword,randomToken,toBase64} from './password.js';
@@ -373,6 +374,7 @@ async function api(request,env,path){
  if(session.must_change)return fault('Change your temporary password first.',403);
  if((method==='GET'||method==='PUT')&&path==='/api/workspace')return workspace(request,db,session);
  if(path==='/api/push'||path.startsWith('/api/push/'))return pushApi(request,path,{db,session,env,json,fault,input,prepare});
+ if(path==='/api/ai-settings'||path.startsWith('/api/ai-settings/'))return aiSettingsApi(request,path,{db,session,env,json,fault,input,prepare});
  if(path==='/api/agent'||path.startsWith('/api/agent/'))return agentApi(request,path,{db,session,env,json,fault,input,prepare,guardRate,tryLater});
  if(path==='/api/tax'||path.startsWith('/api/tax/'))return taxApi(request,path,{db,session,env,json,fault,input,prepare,guardRate,tryLater});
  if(method==='POST'&&path==='/api/advice')return advice(request,db,session,env);

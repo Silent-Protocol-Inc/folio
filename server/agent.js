@@ -6,6 +6,7 @@
  */
 import { admissibleWorkspace } from './workspace-schema.js';
 import { pickSkills, skillPrompt } from './skills/index.js';
+import { loadSettings, providerChain } from './ai-settings.js';
 
 // Categories the app knows (public/app.js); anything else becomes the closest match or Other so lists and budgets add up.
 const EXPENSE = ['Food & drink', 'Shopping', 'Housing', 'Transport', 'Bills', 'Health', 'Entertainment', 'Education', 'Travel', 'Debt payment', 'Subscriptions', 'Other'];
@@ -220,31 +221,16 @@ export function applyOps(ws, ops, day) {
   return { next, changes, destructive };
 }
 
-async function callCodex(env, prompt, files) {
-  if (typeof env.FOLIO_CODEX_RUN === 'function') return env.FOLIO_CODEX_RUN(prompt, 'agent', files);
-  if (!env.FOLIO_OPENAI_API_KEY || files) return null;
-  const res = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + env.FOLIO_OPENAI_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: env.FOLIO_CODEX_MODEL || 'gpt-5.6-luna', store: false, input: prompt, text: { format: { type: 'json_schema', name: 'folio_agent', strict: true, schema: agentSchema } } }) });
-  if (!res.ok) throw Error('Codex unavailable');
-  const body = await res.json();
-  return body.output_text ?? body.output?.flatMap(i => i.content ?? []).map(i => i.text ?? '').join('');
-}
-async function callClaude(env, prompt, files) {
-  if (typeof env.FOLIO_CODEX_RUN === 'function' && env.FOLIO_CLAUDE_CLI !== 'off') { try { const r = await env.FOLIO_CODEX_RUN(prompt, 'claude-agent', files); if (r) return r; } catch { /* fall through to the API key */ } }
-  if (!env.FOLIO_ANTHROPIC_API_KEY || files) return null;
-  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.FOLIO_ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: env.FOLIO_CLAUDE_MODEL || 'claude-haiku-5-5', max_tokens: 1500, messages: [{ role: 'user', content: prompt + '\nReturn only the JSON object.' }] }) });
-  if (!res.ok) throw Error('Claude unavailable');
-  const body = await res.json();
-  return body.content?.map(i => i.text ?? '').join('');
-}
 /** Codex first; Claude when Codex is not configured, fails, or returns unusable JSON. */
 const ATTACH = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
-async function think(env, prompt, files, emit = () => {}) {
-  for (const [name, call] of [['Codex', callCodex], ['Claude', callClaude]]) {
-    emit(name === 'Codex' ? (files ? { icon: 'photo', text: 'Reading your ' + (files.length > 1 ? 'files' : 'file') } : { icon: 'search', text: 'Checking your workspace' }) : { icon: 'swap', text: 'Asking Claude instead' });
+// The models in Settings → AI, in the owner's order; the first that returns usable JSON answers.
+async function think(env, prompt, files, emit = () => {}, chain) {
+  let first = true;
+  for (const { label: name, call } of chain) {
+    emit(first ? (files ? { icon: 'photo', text: 'Reading your ' + (files.length > 1 ? 'files' : 'file') } : { icon: 'search', text: 'Checking your workspace' }) : { icon: 'swap', text: 'Asking ' + name + ' instead' });
+    first = false;
     try {
-      const raw = await call(env, prompt, files);
+      const raw = await call(prompt, files);
       if (!raw) continue;
       const out = JSON.parse(raw.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
       const ops = JSON.parse(out.opsJson || '[]');
@@ -337,7 +323,9 @@ export async function agentApi(request, path, c) {
     // The model takes 10-30 s: with Accept: application/x-ndjson the answer streams as status lines, a ping every 10 s
     // (so no proxy or phone drops an idle connection), then one 'done' line with the usual payload.
     const run = async emit => {
-      let answer = await think(env, prompt, files, emit);
+      const chain = await providerChain(env, await loadSettings(db, prepare), agentSchema);
+      if (!chain.length) { const reply = 'No AI is set up for Fio yet. An owner can pick one in Settings → AI.'; await add(chat.id, 'assistant', reply, { status: 'error' }); return { chatId: chat.id, error: true, reply }; }
+      let answer = await think(env, prompt, files, emit, chain);
       if (!answer) { await add(chat.id, 'assistant', 'Folio could not reach Codex or Claude just now. Try again in a minute.', { status: 'error' }); return { chatId: chat.id, error: true, reply: 'Folio could not reach Codex or Claude just now. Try again in a minute.' }; }
       let meta = { provider: answer.provider, page: answer.page, changes: [], status: 'none', ...(skills.length ? { skills } : {}) }, workspaceOut, revisionOut = row.revision;
       const memoryOps = answer.ops.filter(o => o?.op === 'remember' || o?.op === 'forget');
@@ -350,7 +338,7 @@ export async function agentApi(request, path, c) {
         for (let attempt = 0; attempt < 2 && (result.error || !admissibleWorkspace(result.next)); attempt++) {
           const why = result.error || whyRejected(ws, result.next);
           emit({ icon: 'search', text: 'Fixing a detail Folio flagged' });
-          const retry = await think(env, prompt + '\nYour previous ops were rejected: ' + why + '\nPrevious ops: ' + JSON.stringify(answer.ops).slice(0, 3000) + '\nReturn corrected ops that do what the user asked, and a reply describing what was actually done.', files, emit);
+          const retry = await think(env, prompt + '\nYour previous ops were rejected: ' + why + '\nPrevious ops: ' + JSON.stringify(answer.ops).slice(0, 3000) + '\nReturn corrected ops that do what the user asked, and a reply describing what was actually done.', files, emit, chain);
           if (!retry) break;
           retry.ops = (retry.ops ?? []).filter(o => o?.op !== 'remember' && o?.op !== 'forget');
           answer = { ...retry, provider: retry.provider ?? answer.provider };

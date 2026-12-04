@@ -187,3 +187,24 @@ test('budgets: tag + period normalised; expenses naming the tag get it; unknown 
  const tx = t.next.transactions.at(-1);
  assert.deepEqual(tx.tags, ['rokok']); assert.equal(tx.category, 'Other'); assert.ok(admissibleWorkspace(t.next));
 });
+
+test('agent: an e-wallet account with a starting balance is accepted and the balance is counted', async () => {
+  const { applyOps } = await import('../server/agent.js');
+  const ws = { version: 1, demo: false, currency: 'IDR', reportRate: 1, reportDate: '', assetCategories: [], assetGroups: [], accounts: [], transactions: [], budgets: [], debts: [], subscriptions: [], goals: [], investments: [] };
+  const zero = applyOps(ws, [{ op: 'add', collection: 'accounts', record: { name: 'DANA', type: 'ewallet', balance: 0 } }], '2026-12-04');
+  assert.equal(zero.error, undefined);
+  assert.equal(zero.next.accounts[0].type, 'emoney');
+  assert.equal(zero.next.transactions.length, 0);
+  const some = applyOps(ws, [{ op: 'add', collection: 'accounts', record: { name: 'MANDIRI', type: 'bank', balance: 42230 } }], '2026-12-04');
+  assert.equal(some.next.accounts[0].balance, undefined);
+  assert.deepEqual(some.next.transactions.map(t => [t.amount, t.balanceAdjustment, t.accountId]), [[42230, true, some.next.accounts[0].id]]);
+  const { admissibleWorkspace } = await import('../server/workspace-schema.js');
+  assert.ok(admissibleWorkspace(zero.next)); assert.ok(admissibleWorkspace(some.next));
+});
+
+test('agent: a rejected change is explained by section and rows, so the model can correct itself', async () => {
+  const { whyRejected } = await import('../server/agent.js');
+  const ws = { version: 1, demo: false, currency: 'IDR', reportRate: 1, reportDate: '', assetCategories: [], assetGroups: [], accounts: [], transactions: [], budgets: [], debts: [], subscriptions: [], goals: [], investments: [] };
+  const why = whyRejected(ws, { ...ws, accounts: [{ id: 'a1', name: 'DANA', type: 'wallet-ish' }] });
+  assert.match(why, /accounts section/); assert.match(why, /emoney/); assert.match(why, /wallet-ish/);
+});

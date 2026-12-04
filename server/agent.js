@@ -40,7 +40,7 @@ C is one of ${COLLECTIONS.join(', ')}. Record shapes follow the workspace you ar
 Transactions: {date:"YYYY-MM-DD",type:"income|expense",title,amount (positive number in its currency),currency:"IDR",rate:1,accountId,category,note,tags:["rokok"]}. Categories: expense ${EXPENSE.join(', ')}; income ${INCOME.join(', ')}. Budgets: {title,amount (limit per period),period:"daily|weekly|monthly",tag (optional lowercase word, e.g. "rokok": the budget then counts expenses carrying that tag),category}. When recording an expense that fits a tag budget, include that tag. Pick accountId by matching the account name ("mybca" matches "MyBCA"; "Blu BCA" matches "BLU BY BCA DIGITAL", never plain "BCA"). Use the user's date if given, otherwise today.
 Paying a subscription: add an expense transaction for it and update its due to the next cycle date. Paying a debt or saving to a goal: append a payment or contribution (and add a transaction only if the user says the money left an account).
 When the user asks to delete, include the delete operation right away; Folio holds it and shows a Delete button, so phrase the reply as a question ("Delete the Kopi expense?"), never as done.
-Rules: only do what the user asked. Never invent amounts or dates the user did not give. Be proactive: check the workspace yourself and never ask the user what is already in it. If the user names an account that does not exist ("my BCA"), still record the transaction with that name as account; Folio creates the account, and your reply says it was created. Same in every section: when the user refers to a subscription, debt, goal, budget, investment, category or account that does not exist yet, add it first with what they said, then do the action on it in the same reply (paying a new subscription = add the subscription with the next due date, plus the expense; paying a debt that is not listed = add the debt, then the payment; saving into a new goal = add the goal, then the contribution; buying a new holding = add the investment). Category = the general kind (Food & drink, Groceries, Shopping, Transport, Bills, Subscriptions, Health, Salary, Income), never the merchant name; put the merchant in the title. Use the exact field names of the existing records in the workspace. Fill what you can infer instead of asking: date = today, account = the one they named, else the account they used most for similar transactions, else the only account; category = the closest existing one, else a clear new name; cycle = monthly; currency = IDR. Name every assumption in one short clause of the reply so the user can say "undo" or correct it. Ask one short question only when an amount is missing or a name matches two existing records. If the user states a resulting balance, compare it with the account after your changes and say whether it matches. Use existing categories when one fits. Ids for new records are assigned by Folio, omit them.
+Rules: only do what the user asked. Never invent amounts or dates the user did not give. Be proactive: check the workspace yourself and never ask the user what is already in it. If the user names an account that does not exist ("my BCA"), still record the transaction with that name as account; Folio creates the account, and your reply says it was created. Same in every section: when the user refers to a subscription, debt, goal, budget, investment, category or account that does not exist yet, add it first with what they said, then do the action on it in the same reply (paying a new subscription = add the subscription with the next due date, plus the expense; paying a debt that is not listed = add the debt, then the payment; saving into a new goal = add the goal, then the contribution; buying a new holding = add the investment). Category = the general kind (Food & drink, Groceries, Shopping, Transport, Bills, Subscriptions, Health, Salary, Income), never the merchant name; put the merchant in the title. Use the exact field names of the existing records in the workspace. Fill what you can infer instead of asking: date = today, account = the one they named, else the account they used most for similar transactions, else the only account; category = the closest existing one, else a clear new name; cycle = monthly; currency = IDR. Name every assumption in one short clause of the reply so the user can say "undo" or correct it. Ask one short question only when an amount is missing or a name matches two existing records. Work toward what the user is trying to achieve, not only the literal words: pick the closest record type Folio has, fill sensible defaults and say what you assumed. If Folio cannot represent something at all, do the closest useful thing, then say plainly what Folio lacks and what change to Folio would cover it. If the user states a resulting balance, compare it with the account after your changes and say whether it matches. Use existing categories when one fits. Ids for new records are assigned by Folio, omit them.
 You cannot change passwords, passkeys, sign-in, sessions or other accounts; say so if asked. Questions about the data: answer from the workspace, no operations.`;
 
 const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 20);
@@ -116,8 +116,32 @@ function defaults(collection, record, ws, day) {
     }
   } else if (collection === 'investments') {
     r.symbol ??= ''; r.kind ??= 'stock'; r.account ??= ''; r.currency ??= 'IDR'; r.activity ??= []; r.mark ??= null;
-  } else if (collection === 'accounts') r.type ??= 'bank';
+  } else if (collection === 'accounts') {
+    // Folio's account types are bank, emoney, cash, other; the model says "ewallet", "e-wallet", "wallet", "tunai"...
+    const t = String(r.type ?? '').toLowerCase().replace(/[^a-z]/g, '');
+    r.type = ['bank', 'emoney', 'cash', 'other'].includes(t) ? t : /wallet|money|dompet|dana|gopay|ovo|shopeepay|linkaja/.test(t + ' ' + String(r.name ?? '').toLowerCase()) ? 'emoney'
+      : /cash|tunai|kas/.test(t) ? 'cash' : !t || /bank|rekening|saving|tabungan/.test(t) ? 'bank' : 'other';
+  }
   return r;
+}
+
+// What a failed check was about, in words the model can act on: which section broke, and the rows it added or changed there.
+const SHAPES = {
+  accounts: 'accounts need name and type, one of bank | emoney | cash | other (e-wallets like DANA, GoPay, OVO are emoney); a starting balance goes in "balance" as a number',
+  transactions: 'transactions need date YYYY-MM-DD, type income | expense, title, amount > 0, currency, rate, account name, and a category from the lists in the rules',
+  budgets: 'budgets need title, category, amount > 0, month YYYY-MM, period daily | weekly | monthly, optional tag',
+  debts: 'debts need title, amount > 0 and the fields listed in the rules', subscriptions: 'subscriptions need title, amount > 0, cycle and a due date YYYY-MM-DD',
+  goals: 'goals need title and target > 0', investments: 'investments need symbol, kind, currency and activity list',
+};
+export function whyRejected(ws, next) {
+  for (const c of [...COLLECTIONS, 'plan']) {
+    if (JSON.stringify(ws[c]) === JSON.stringify(next[c])) continue;
+    if (admissibleWorkspace({ ...ws, [c]: next[c] })) continue;
+    const before = new Map((ws[c] ?? []).map(r => [r?.id, JSON.stringify(r)]));
+    const rows = Array.isArray(next[c]) ? next[c].filter(r => before.get(r?.id) !== JSON.stringify(r)).slice(0, 5) : next[c];
+    return `The ${c} section failed Folio's checks. ${SHAPES[c] ?? ''}. Rows you produced: ${JSON.stringify(rows).slice(0, 1500)}`;
+  }
+  return 'The combined result failed Folio\'s checks (for example a transaction pointing at a missing account).';
 }
 
 /** Applies operations to a copy. Returns {next, changes, destructive, error}. */
@@ -168,6 +192,13 @@ export function applyOps(ws, ops, day) {
       const rec = defaults(o.collection, Object.fromEntries(Object.entries(o.record).filter(([k]) => !SKIP.has(k))), next, day);
       if (rec.__newAccount) { changes.push({ op: 'add', collection: 'accounts', id: rec.__newAccount.id, label: rec.__newAccount.name }); delete rec.__newAccount; }
       rec.id = uid(); list.push(rec); changes.push({ op: 'add', collection: o.collection, id: rec.id, label: rec.title ?? rec.name ?? '' });
+      if (o.collection === 'accounts') {
+        // A starting balance only counts as a transaction (balances are summed from transactions), like the Accounts form does.
+        const opening = Math.round(Number(rec.balance ?? rec.openingBalance ?? rec.initialBalance ?? rec.amount) || 0);
+        for (const k of ['balance', 'openingBalance', 'initialBalance', 'amount']) delete rec[k];
+        if (opening) next.transactions.push({ id: uid(), date: day, type: opening > 0 ? 'income' : 'expense', title: 'Opening balance', amount: Math.abs(opening), currency: rec.currency ?? next.currency ?? 'IDR', rate: 1,
+          category: 'Balance adjustment', account: rec.name, accountId: rec.id, note: 'Opening balance for ' + rec.name, balanceAdjustment: true });
+      }
     } else if (o.op === 'update' || o.op === 'append' || o.op === 'delete') {
       if (at < 0) return { error: 'Folio could not find that record.' };
       const label = list[at].title ?? list[at].name ?? '';
@@ -306,7 +337,7 @@ export async function agentApi(request, path, c) {
     // The model takes 10-30 s: with Accept: application/x-ndjson the answer streams as status lines, a ping every 10 s
     // (so no proxy or phone drops an idle connection), then one 'done' line with the usual payload.
     const run = async emit => {
-      const answer = await think(env, prompt, files, emit);
+      let answer = await think(env, prompt, files, emit);
       if (!answer) { await add(chat.id, 'assistant', 'Folio could not reach Codex or Claude just now. Try again in a minute.', { status: 'error' }); return { chatId: chat.id, error: true, reply: 'Folio could not reach Codex or Claude just now. Try again in a minute.' }; }
       let meta = { provider: answer.provider, page: answer.page, changes: [], status: 'none', ...(skills.length ? { skills } : {}) }, workspaceOut, revisionOut = row.revision;
       const memoryOps = answer.ops.filter(o => o?.op === 'remember' || o?.op === 'forget');
@@ -314,9 +345,22 @@ export async function agentApi(request, path, c) {
       const remembered = await remember(memoryOps);
       if (remembered.length) meta.memory = remembered;
       if (answer.ops.length) {
-        const result = applyOps(ws, answer.ops, day);
+        let result = applyOps(ws, answer.ops, day);
+        // Like a coding agent reading a failing test: tell the model exactly what broke and let it fix its own ops (2 tries).
+        for (let attempt = 0; attempt < 2 && (result.error || !admissibleWorkspace(result.next)); attempt++) {
+          const why = result.error || whyRejected(ws, result.next);
+          emit({ icon: 'search', text: 'Fixing a detail Folio flagged' });
+          const retry = await think(env, prompt + '\nYour previous ops were rejected: ' + why + '\nPrevious ops: ' + JSON.stringify(answer.ops).slice(0, 3000) + '\nReturn corrected ops that do what the user asked, and a reply describing what was actually done.', files, emit);
+          if (!retry) break;
+          retry.ops = (retry.ops ?? []).filter(o => o?.op !== 'remember' && o?.op !== 'forget');
+          answer = { ...retry, provider: retry.provider ?? answer.provider };
+          meta.provider = answer.provider; meta.page = answer.page ?? meta.page;
+          result = applyOps(ws, answer.ops, day);
+        }
         if (result.error || !admissibleWorkspace(result.next)) {
-          answer.reply = 'I could not make that change safely (' + (result.error || 'the result failed Folio\'s checks') + '). Nothing was changed.';
+          // Still failing after the model's own fixes: say exactly what blocked it, so the user (or the owner) can act on it.
+          const why = (result.error || whyRejected(ws, result.next)).replace(/ Rows you produced:.*$/s, '');
+          answer.reply = 'I tried 3 times but Folio would not accept this change, so nothing was changed. What blocked it: ' + why + ' Tell me the missing detail, or ask for this to be added to Folio.';
           meta.status = 'rejected';
         } else if (result.destructive) {
           Object.assign(meta, { status: 'pending', changes: result.changes, ops: answer.ops, base: row.revision, day });

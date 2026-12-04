@@ -29,7 +29,7 @@ const icons = {
  bell:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',chevron:'<path d="m9 6 6 6-6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',
  wallet:'<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a3 3 0 0 1-3-3V7m18 6h-5a2 2 0 0 0 0 4h5"/>',
- up:'<path d="M6 17 17 6M8 6h9v9"/>',down:'<path d="M17 6 6 17m0-9v9h9"/>',
+ chevup:'<path d="m6 15 6-6 6 6"/>',chevdown:'<path d="m6 9 6 6 6-6"/>', up:'<path d="M6 17 17 6M8 6h9v9"/>',down:'<path d="M17 6 6 17m0-9v9h9"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
  arrow:'<path d="M3 12h17m-7-6 6 6-6 6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  coffee:'<path d="M3 8h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zm14 0h2a2 2 0 1 1 0 4h-2M8 3v2m4-2v2"/>',
@@ -466,6 +466,86 @@ function render() {
  if(page!==lastPage){scrollTo(0,0);lastPage=page;}
 }
 let doSubmit;
+// ---- Settings → AI (owner only) ----
+let ai=null, aiNotes={};
+const AI_HELP={
+ codex:'Uses the Codex CLI on this server, signed in with your ChatGPT plan.',
+ claude:'Uses Claude Code on this server, signed in with your Claude plan.',
+ compatible:'Any OpenAI-compatible server: Ollama, LM Studio, vLLM or OpenRouter. Ollama on this machine: http://localhost:11434/v1 (from Docker: http://host.docker.internal:11434/v1).',
+ openai:'An OpenAI API key, billed by OpenAI per request.',
+ anthropic:'An Anthropic API key, billed by Anthropic per request.'};
+async function aiSettings(){
+ openModal('AI for Fio','<p class="form-note" role="status">Loading…</p>');
+ try{ai=await window.Folio.api('ai-settings');aiNotes={};aiRender();}
+ catch(error){openModal('AI for Fio','<p class="error" role="alert">'+safe(error.message)+'</p>');}
+}
+function aiCollect(){
+ if(!ai||!modal.open)return;
+ for(const p of ai.order){
+  const box=$('[data-ai="'+p+'"]',modal);if(!box)continue;
+  const v=ai.providers[p], q=n=>box.querySelector('[name="'+n+'"]');
+  v.enabled=q('enabled').checked; v.model=q('model').value.trim();
+  if(q('url'))v.url=q('url').value.trim();
+  if(q('key'))v.newKey=q('key').value;
+ }
+}
+function aiCli(p){
+ if(p!=='codex'&&p!=='claude')return '';
+ if(!ai.bridge)return '<p class="form-note">The Folio bridge isn\'t running on this server, so this can\'t be used. See docs/AI.md.</p>';
+ const st=ai.cli?.[p], pend=ai.cli?.pending?.[p];
+ if(pend)return '<div class="ai-signin" role="status"><p>Open <a href="'+safe(pend.url)+'" target="_blank" rel="noopener noreferrer">'+safe(pend.url.replace(/^https:\/\//,'').slice(0,48))+'</a>'+(pend.code?' and enter <strong class="ai-code">'+safe(pend.code)+'</strong>':'')+'.</p>'+
+  (p==='claude'?'<label>Code from the sign-in page<input name="code" autocomplete="one-time-code" spellcheck="false"></label>'+button('ai-finish','Finish sign-in','', 'btn primary','data-id="claude"'):button('ai-settings','I\'ve entered it','', 'btn'))+'</div>';
+ if(!st?.installed)return '<p class="form-note">'+(p==='codex'?'Codex CLI':'Claude Code')+' isn\'t installed on this server.</p>';
+ return '<div class="cluster">'+chip(st.signedIn?'Signed in'+(st.method?' · '+st.method:''):'Not signed in',st.signedIn?'green':'')+
+  (st.signedIn?button('ai-logout','Sign out','', 'btn','data-id="'+p+'"'):'')+button('ai-login',st.signedIn?'Sign in again':'Sign in','', 'btn','data-id="'+p+'"')+'</div>';
+}
+function aiRender(){
+ const cards=ai.order.map((p,i)=>{
+  const v=ai.providers[p], n=aiNotes[p];
+  return '<section class="settings-block ai-provider" data-ai="'+p+'"><div class="panel-title"><div><h3><span class="ai-rank">'+(i+1)+'</span>'+safe(v.label)+'</h3><p class="form-note">'+safe(AI_HELP[p])+'</p></div>'+
+   '<div class="cluster">'+iconButton('ai-up','Move '+v.label+' up','chevup','data-id="'+p+'"'+(i?'':' disabled'))+iconButton('ai-down','Move '+v.label+' down','chevdown','data-id="'+p+'"'+(i<ai.order.length-1?'':' disabled'))+'</div></div>'+
+   '<div class="form-grid"><label class="ai-switch wide"><input type="checkbox" role="switch" name="enabled"'+(v.enabled?' checked':'')+'> Use '+safe(v.label)+' for Fio</label>'+
+   field('Model','model',v.model||'','text','placeholder="'+safe(v.defaultModel)+'" spellcheck="false"')+
+   (p==='compatible'?field('Address','url',v.url||'','url','placeholder="http://localhost:11434/v1" spellcheck="false" inputmode="url"'):'')+
+   (['compatible','openai','anthropic'].includes(p)?field(p==='compatible'?'API key (optional)':'API key','key',v.newKey||'','password','placeholder="'+(v.hasKey?'Key saved':'Paste the key')+'" spellcheck="false" autocomplete="off"'):'')+
+   '</div>'+aiCli(p)+'<div class="cluster">'+button('ai-test','Test','', 'btn','data-id="'+p+'"')+(n?'<p class="form-note ai-note '+(n.ok?'ok':'bad')+'" role="status">'+safe(n.message)+'</p>':'')+'</div></section>';
+ }).join('');
+ openModal('AI for Fio','<p class="form-note">Fio asks these in order and uses the first one that answers. Every change still passes Folio\'s own checks before it\'s saved.</p>'+
+  (ai.secretsReady?'':'<p class="form-note">To save API keys, set FOLIO_SECRET_KEY on the server (see docs/AI.md). Sign-ins and local models work without it.</p>')+
+  cards+'<p class="error" role="alert" hidden></p><div class="form-actions">'+button('close','Close')+button('ai-save','Save','', 'btn primary')+'</div>');
+}
+function aiMove(p,step){aiCollect();const i=ai.order.indexOf(p),j=i+step;if(i<0||j<0||j>=ai.order.length)return;[ai.order[i],ai.order[j]]=[ai.order[j],ai.order[i]];aiRender();$('[data-ai="'+p+'"] [data-action="'+(step<0?'ai-up':'ai-down')+'"]',modal)?.focus();}
+function aiBody(){return {order:ai.order,providers:Object.fromEntries(ai.order.map(p=>{const v=ai.providers[p];return [p,{enabled:v.enabled,model:v.model,...(p==='compatible'?{url:v.url||''}:{}),...(v.newKey?{key:v.newKey}:{})}];}))};}
+async function aiSave(quiet){
+ aiCollect();const err=$('.error',modal);
+ try{const saved=await window.Folio.api('ai-settings',aiBody(),'PUT');ai={...ai,...saved};if(!quiet){aiNotes={};aiRender();toast('AI settings saved');}return true;}
+ catch(error){if(err){err.textContent=error.message;err.hidden=false;}return false;}
+}
+async function aiTest(p){
+ if(!await aiSave(true))return;
+ aiNotes[p]={ok:true,message:'Testing…'};aiRender();
+ try{aiNotes[p]=await window.Folio.api('ai-settings/test',{provider:p});}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ aiRender();
+}
+async function aiLogin(p){
+ const name=p==='codex'?'Codex':'Claude';
+ if(!confirm('Signing in replaces the '+name+' sign-in this server uses now, for every Folio account here. Continue?'))return;
+ aiCollect();aiNotes[p]={ok:true,message:'Starting the sign-in…'};aiRender();
+ try{await window.Folio.api('ai-settings/login/'+p,{});ai.cli=(await window.Folio.api('ai-settings')).cli;aiNotes[p]=null;}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ aiRender();
+}
+async function aiFinish(p){
+ const code=$('[data-ai="'+p+'"] [name="code"]',modal)?.value||'';aiCollect();
+ try{const r=await window.Folio.api('ai-settings/finish/'+p,{code});aiNotes[p]={ok:r.signedIn,message:r.signedIn?'Signed in.':'That code didn\'t work. Start the sign-in again.'};}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ ai.cli=(await window.Folio.api('ai-settings').catch(()=>ai)).cli;aiRender();
+}
+async function aiLogout(p){
+ if(!confirm('Sign this server out of '+(p==='codex'?'Codex':'Claude')+'? Fio will use the next provider in your list.'))return;
+ aiCollect();
+ try{await window.Folio.api('ai-settings/logout/'+p,{});ai.cli=(await window.Folio.api('ai-settings')).cli;aiNotes[p]=null;}catch(error){aiNotes[p]={ok:false,message:error.message};}
+ aiRender();
+}
+
 function openModal(title,html) {
  modal.innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+safe(title)+'</h2>'+iconButton('close','Close dialog','close')+'</div><div class="dialog-body">'+html+'</div>';
  if(!modal.open)modal.showModal();
@@ -941,6 +1021,7 @@ function settings() {
  '<section class="settings-block"><div class="panel-title"><div><h3>Money sources</h3><p class="form-note">Bank, e-wallet, and cash balances come from their linked transactions.</p></div>'+button('account-add','Add source','plus')+'</div>'+sourceRows+(state.accounts.length?'':empty('No money sources yet. Legacy cash remains included in your total.'))+'<div class="cluster">'+button('balance-adjustment',state.transactions.length?'Adjust a balance':'Set opening balance','wallet')+'</div></section>'+
  (allocationHistory?'<section class="settings-block"><h3>Cash allocation history</h3><p class="form-note">Internal movements stay outside income, spending, budgets, and cash flow.</p>'+allocationHistory+'</section>':'')+
  '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Full backups include every financial record and workspace setting. Configuration exports include reporting currency, categories, subcategories, and money sources without balances or records.</p><div class="cluster">'+button('backup','Export full backup','download')+button('backup-configuration','Export configuration','download')+button('restore','Import file')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div><small>Passwords, passkeys, sessions, and server AI credentials are never exported.</small></section>'+
+ (window.Folio.user?.role==='owner'?'<section class="settings-block"><h3>AI for Fio</h3><p class="form-note">Choose which models answer Fio: your own Codex or Claude sign-in, a local model like Ollama, or an API key.</p>'+button('ai-settings','AI settings','settings')+'</section>':'')+
  '<section class="settings-block"><h3>Account</h3><p class="form-note">Manage your password, passkeys, and sign-in session.</p>'+button('security','Security','settings')+'</section>');
  const form=$('#settings-currency',modal);
  form.elements.currency.addEventListener('change',event=>{form.elements.manual.value=event.target.value===state.currency&&state.currency!=='IDR'?state.reportRate:'';});
@@ -1098,6 +1179,13 @@ document.addEventListener('click',event=>{
   case 'period':monthDialog();break;
   case 'reminders':remindersModal();break;
   case 'settings':settings();break;
+  case 'ai-settings':void aiSettings();break;
+  case 'ai-up':case 'ai-down':aiMove(id,action==='ai-up'?-1:1);break;
+  case 'ai-save':void aiSave();break;
+  case 'ai-test':void aiTest(id);break;
+  case 'ai-login':void aiLogin(id);break;
+  case 'ai-finish':void aiFinish(id);break;
+  case 'ai-logout':void aiLogout(id);break;
   case 'asset-category-add':assetCategoryForm();break;
   case 'asset-category-edit':assetCategoryForm(id);break;
   case 'asset-category-delete':removeAssetCategory(id);break;

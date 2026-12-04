@@ -33,7 +33,7 @@ folio.sansyourways.xyz.
       Accept: member gets 403; test returns ok/latency/error text; tests.
 - [x] 4. Bridge sign-in: status, Codex device auth, Claude sign-in URL + code, sign-out.
       Accept: status reflects host CLIs; login flow verified on this host.
-- [ ] 5. Settings → AI page (design-office within Folio's tokens): provider cards, order,
+- [x] 5. Settings → AI page (design-office within Folio's tokens): provider cards, order,
       model, key, URL, Test, sign-in buttons, status. Copy through humanizer.
       Accept: /web-design-guidelines clean, /browser-check 1440/390/light+dark, press gate passes.
 - [ ] Checkpoint: npm test, build, press gate, real Codex + Ollama-compatible run.

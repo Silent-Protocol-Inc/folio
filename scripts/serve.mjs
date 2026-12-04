@@ -24,14 +24,14 @@ const host = process.env.FOLIO_HOST || '127.0.0.1';
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('PORT must be between 1 and 65535.');
 const codexCli = process.env.FOLIO_CODEX_PROVIDER === 'cli';
 const codexSocket = process.env.FOLIO_CODEX_SOCKET;
-function runCodexBridge(prompt) {
+function runCodexBridge(prompt,mode='advice',files) {
  return new Promise((resolve,reject)=>{
-  const body=JSON.stringify({prompt});
+  const body=JSON.stringify({prompt,mode,...(files?{files}:{})});
   const request=httpRequest({socketPath:codexSocket,path:'/advice',method:'POST',headers:{'content-type':'application/json','content-length':Buffer.byteLength(body)}},response=>{
    let result='';response.setEncoding('utf8');response.on('data',chunk=>{result+=chunk;if(result.length>1_000_000)request.destroy(Error('Codex bridge response is too large.'));});
    response.on('end',()=>response.statusCode===200?resolve(result):reject(Error('Codex bridge failed.')));
   });
-  request.setTimeout(125000,()=>request.destroy(Error('Codex bridge timed out.')));request.once('error',reject);request.end(body);
+  request.setTimeout(mode==='tax'?245000:125000,()=>request.destroy(Error('Codex bridge timed out.')));request.once('error',reject);request.end(body);
  });
 }
 const db = openDatabase();
@@ -40,7 +40,8 @@ const env = { DB: bind(db), FOLIO_ORIGIN: site.origin,
  FOLIO_OPENAI_API_KEY: process.env.FOLIO_OPENAI_API_KEY,
  FOLIO_CODEX_MODEL: process.env.FOLIO_CODEX_MODEL,
  FOLIO_ANTHROPIC_API_KEY: process.env.FOLIO_ANTHROPIC_API_KEY,
- FOLIO_CLAUDE_MODEL: process.env.FOLIO_CLAUDE_MODEL };
+ FOLIO_CLAUDE_MODEL: process.env.FOLIO_CLAUDE_MODEL,
+ FOLIO_TAX_KEY: process.env.FOLIO_TAX_KEY };
 const server = createServer(async (req, res) => {
  try {
   if (!req.url?.startsWith('/') || req.url.startsWith('//')) {

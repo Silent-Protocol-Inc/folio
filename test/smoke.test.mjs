@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { admissibleWorkspace } from '../server/workspace-schema.js';
@@ -12,7 +12,16 @@ import { allocationEntries } from '../public/balance.js';
 const port = 4700 + Math.floor(Math.random() * 200);
 const origin = `http://localhost:${port}`;
 const dir = mkdtempSync(join(tmpdir(), 'folio-test-'));
-const env = { ...process.env, FOLIO_ORIGIN: origin, PORT: String(port), FOLIO_HOST: '127.0.0.1', FOLIO_DB_PATH: join(dir, 'folio.sqlite') };
+const fakeCodex=join(dir,'fake-codex');
+writeFileSync(fakeCodex,`#!/usr/bin/env node
+import {writeFileSync} from 'node:fs';
+let prompt='';for await(const chunk of process.stdin)prompt+=chunk;
+const marker=' Current workspace: ',start=prompt.lastIndexOf(marker),workspace=JSON.parse(prompt.slice(start+marker.length));
+workspace.budgets.push({id:'ai-budget',title:'AI Food budget',category:'Food & drink',amount:2000000,currency:workspace.currency,rate:workspace.reportRate,note:'Proposed by test Codex'});
+const output=process.argv[process.argv.indexOf('-o')+1];
+writeFileSync(output,JSON.stringify({summary:'Add a Food & drink budget.',workspaceJson:JSON.stringify(workspace)}));
+`);chmodSync(fakeCodex,0o700);
+const env = { ...process.env, FOLIO_ORIGIN: origin, PORT: String(port), FOLIO_HOST: '127.0.0.1', FOLIO_DB_PATH: join(dir, 'folio.sqlite'), FOLIO_CODEX_PROVIDER:'cli', FOLIO_CODEX_BIN:fakeCodex };
 let server;
 let cookie = '';
 
@@ -133,6 +142,14 @@ test('account: sign in, forced password change, workspace round trip', async () 
   assert.equal(saved.status, 200);
   const { revision } = await saved.json();
   assert.equal(revision, before.revision + 1);
+  const proposalResponse=await call('/api/assistant',{method:'POST',body:{provider:'codex',command:'Add a two million rupiah Food & drink budget.',revision}});
+  assert.equal(proposalResponse.status,200,'Codex can propose a complete valid workspace change');
+  const proposal=await proposalResponse.json();
+  assert.equal(proposal.revision,revision);
+  assert.equal(proposal.changed,true);
+  assert.equal(proposal.workspace.budgets.at(-1).amount,2000000);
+  assert.equal((await (await call('/api/workspace')).json()).revision,revision,'a proposal does not write before approval');
+  assert.equal((await call('/api/assistant',{method:'POST',body:{provider:'codex',command:'Change a budget.',revision:revision-1}})).status,409,'stale assistant requests are rejected');
 
   const stale = await call('/api/workspace', { method: 'PUT', body: { revision: before.revision, workspace: demo } });
   assert.equal(stale.status, 409, 'a stale revision is rejected');

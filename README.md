@@ -33,7 +33,9 @@
 - **Multi-currency:** 29 currencies and a converter with dated reference rates or your own rate.
 - **Private by design:** mask dashboard totals, sign in with a discoverable passkey without typing an email, and keep one private workspace in one SQLite file with no third-party analytics.
 - **Works on your phone:** add it to the home screen on iPhone or Android and it opens full screen.
-- **Backups:** JSON export and import per account, plus a script for checked daily database backups.
+- **Portable backups:** versioned JSON exports for a complete workspace or reusable configuration, plus a script for checked daily database backups.
+
+- **SPT Coretax assistant** for the Indonesian annual tax return: upload documents, review values, follow a guided walkthrough with copy buttons. Preparation only, filing stays in Coretax. See [docs/TAX.md](docs/TAX.md).
 
 ## Quick start
 
@@ -155,20 +157,22 @@ Set these in `.env`.
 | `FOLIO_HOST` | `127.0.0.1` | Listen address. The Docker image sets `0.0.0.0` inside the container and publishes the port on the host's `127.0.0.1` only. |
 | `FOLIO_UID` / `FOLIO_GID` | `1000` | Docker: user the container runs as; it must own `FOLIO_DATA_DIR`. |
 | `FOLIO_IMAGE` | `ghcr.io/silent-protocol-inc/folio:latest` | Docker: image to run, for example a pinned version such as `:1.1.0`. |
-| `FOLIO_OPENAI_API_KEY` / `FOLIO_CODEX_MODEL` | none / `gpt-5.6-luna` | Optional Codex financial-plan provider. Keep the key in an owner-only `.env`; Folio sends an aggregate snapshot only after the user presses Ask Codex. |
+| `FOLIO_OPENAI_API_KEY` / `FOLIO_CODEX_MODEL` | none / `gpt-5.6-luna` | Optional Codex provider. Planning sends aggregates; an explicit workspace command sends that account's financial workspace for a validated proposal. Keep the key in an owner-only `.env`. |
 | `FOLIO_CODEX_PROVIDER` / `FOLIO_CODEX_BIN` | none / `codex` | Set the provider to `cli` to reuse a signed-in Codex CLI like TableTap. Runs one ephemeral, read-only Luna request at a time in an empty temporary directory. |
 | `FOLIO_CODEX_SOCKET_DIR` / `FOLIO_CODEX_SOCKET` | `./run` / none | Docker: host directory and in-container Unix socket for the credential-isolated Codex bridge. |
 | `FOLIO_ANTHROPIC_API_KEY` / `FOLIO_CLAUDE_MODEL` | none / `claude-haiku-4-5` | Optional Claude financial-plan provider. Keep the key in an owner-only `.env`; Folio sends an aggregate snapshot only after the user presses Ask Claude. |
 
 AI credentials are server-only. Do not put them in a browser, backup, database, GitHub secret scan output, issue, PR, or committed `.env` file. Copy `.env.example` to `.env`, set only the provider(s) you intend to use, then `chmod 600 .env`. When neither provider key is set, Folio returns “not configured” and sends no financial data.
 
-The CLI option needs `codex login` under the same operating-system user that runs Folio. It uses the account's existing Codex data controls, passes the aggregate snapshot through stdin, enforces schema output, and deletes its temporary schema and response after every run.
+The CLI option needs `codex login` under the same operating-system user that runs Folio. It uses the account's existing Codex data controls, passes the selected request through stdin, enforces schema output, and deletes its temporary schema and response after every run. Codex receives no Folio authentication data, credentials, shell tool, filesystem tool, or direct database tool. Workspace commands return proposals that Folio validates before the user approves a revision-checked save.
 
 For Docker, keep the Codex login on the host: create the socket directory with mode `700`, set `FOLIO_CODEX_SOCKET_DIR` to its host path and `FOLIO_CODEX_SOCKET=/run/folio/codex.sock`, then run `FOLIO_CODEX_SOCKET=<host-path>/codex.sock node --env-file=.env scripts/codex-bridge.mjs` as the signed-in host user. The read-only bind mount exposes only the mode-`600` socket to Folio, never the Codex credential files.
 
 ## Backups and upgrades
 
-- **Per account:** **Settings → Export backup** saves a JSON file; **Import backup** restores it into any Folio account and replaces that account's workspace. Passwords, sessions and passkeys are not part of it.
+- **Full workspace:** **Settings → Export full backup** saves every financial record and workspace setting in a versioned JSON file. **Import file** restores it into any Folio account and replaces that account's workspace. Older raw Folio workspace exports remain supported.
+- **Configuration only:** **Export configuration** saves reporting currency, categories, subcategories and money sources without transactions, balances, debts, subscriptions, goals, budgets or investments. Importing it merges those settings into the current workspace without changing financial records.
+- Passwords, passkeys, sessions, server environment variables and AI credentials are never included in browser exports.
 - **Whole instance:** `deploy/backup.sh` makes a checked online backup of the SQLite file and keeps the newest 30 (needs `sqlite3` on the host):
 
   ```sh

@@ -78,6 +78,12 @@ Saves only if `revision` matches the stored one; returns `{ "revision": 5 }`. A 
 
 `{ "provider": "codex" }` or `{ "provider": "claude" }` generates an educational proposal from aggregate saved-workspace figures: transaction totals by expense category, budgets, debts, active subscriptions, goal progress, and investment valuations. It never writes the workspace. The browser shows the proposal and must receive an explicit user action before it writes the returned budget actions. Codex requests use `store: false`; provider API keys and model names are server-only environment variables.
 
+### `POST /api/assistant`
+
+`{"provider":"codex","command":"Create an emergency-fund goal","revision":5}` asks Codex for a complete workspace proposal. The server checks the signed-in account and revision, validates the proposed workspace with the same schema and ledger rules as `PUT /api/workspace`, and returns it without writing. The browser requires explicit confirmation and saves through `PUT /api/workspace`; stale revisions still fail with `409`.
+
+The assistant can change financial records and workspace structure. Authentication, roles, passwords, passkeys, sessions, configuration secrets, filesystem access, shell access, and raw database access are not exposed.
+
 ## Workspace accounts
 
 Only an `owner` may use these endpoints. Every account has a separate private workspace.
@@ -121,6 +127,23 @@ Passkeys use WebAuthn through `@simplewebauthn`. Each flow has two calls: get op
 ### `POST /api/passkeys/remove`
 
 `{ "id": "credential id", "password": "current password" }` → `{ "ok": true }`.
+
+## Tax (SPT Coretax assistant)
+
+All routes need a signed-in session and are scoped to that account. Without `FOLIO_TAX_KEY` every route except
+`GET /api/tax` answers 503. See [TAX.md](TAX.md).
+
+| Route | Purpose |
+|---|---|
+| `GET /api/tax` | `{configured, extraction, processor, drafts, kinds}` |
+| `GET /api/tax/:year` | `{draft, revision, updatedAt, documents, revisions}` |
+| `PUT /api/tax/:year` | `{draft, revision}`; 409 when `revision` is stale, 422 for an invalid draft |
+| `DELETE /api/tax/:year` | `{confirm: year}`; deletes the draft, its revisions and documents |
+| `GET /api/tax/:year/revisions/:n` | one stored revision |
+| `POST /api/tax/:year/carry` | `{from}`; returns a draft with stable fields carried as `needs_review`; saves nothing |
+| `POST /api/tax/:year/documents?kind=&name=` | raw file body (PDF, PNG, JPEG, WEBP, HEIC, max 10 MB); `{duplicate: true}` for a re-upload |
+| `GET /api/tax/documents/:id` / `DELETE` | owner-only file download / delete |
+| `POST /api/tax/documents/:id/extract` | `{again}`; reads the document with Codex, returns sanitized suggestions; cached |
 
 ## Static files
 

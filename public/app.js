@@ -97,6 +97,7 @@ state.accounts??=[];
 state.assetCategories??=[];
 state.assetGroups??=[];
 let adviceProposal=null;
+let assistantProposal=null;
 let toastTimer;
 function toast(text) {
  const element=$('#toast');
@@ -131,7 +132,7 @@ function update(mutate,message,close=true) {
  mutate(next);
  return save(next,message,close);
 }
-const pages = [['overview','Overview','dashboard'],['transactions','Transactions','transaction'],['budgets','Budgets','budget'],['debts','Debts','debt'],['subscriptions','Subscriptions','subscription'],['goals','Savings goals','goal'],['currency','Converter','currency'],['investments','Investments','investment']];
+const pages = [['overview','Overview','dashboard'],['transactions','Transactions','transaction'],['budgets','Budgets','budget'],['debts','Debts','debt'],['subscriptions','Subscriptions','subscription'],['goals','Savings goals','goal'],['currency','Converter','currency'],['investments','Investments','investment'],['tax','SPT Coretax','calendar']];
 const pageMap=new Map(pages.map(item=>[item[0],item]));
 const route=()=>pageMap.has(location.hash.slice(1))?location.hash.slice(1):'overview';
 const button=(action,label,symbol='',style='btn',attrs='')=>'<button type="button" class="'+style+'" data-action="'+action+'" '+attrs+'>'+(symbol?icon(symbol):'')+safe(label)+'</button>';
@@ -237,9 +238,22 @@ function assetSourceOverview(throughDate) {
 
 function aiRecommendation(){
  const proposal=adviceProposal?.advice;
- const body=!proposal?'<p class="form-note">Generate a private planning proposal from your transactions, budgets, debts, subscriptions, goals, and investments. Only aggregate financial figures are sent when you choose a provider.</p><div class="cluster">'+button('advice-codex','Ask Codex','','btn primary')+button('advice-claude','Ask Claude','','btn')+'</div>':
-  '<p>'+safe(proposal.summary)+'</p>'+(proposal.actions.length?'<div class="history">'+proposal.actions.map(action=>'<div class="list-item"><div class="row-main"><strong>'+safe(action.category)+' budget</strong><small>'+safe(action.reason)+'</small></div><b>'+safe(report(action.amount))+'</b></div>').join('')+'</div>'+button('advice-apply','Apply budget proposal','','btn primary'):'')+(proposal.watchlist.length?'<ul class="advice-watchlist">'+proposal.watchlist.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ul>':'')+button('advice-clear','Generate another','','btn');
- return '<section class="panel ai-plan">'+panelTitle('AI financial plan','Educational guidance. Review every proposal before applying it.')+body+'</section>';
+ const assistant=assistantProposal;
+ const assistantBody=assistant?.workspace?'<div class="assistant-preview"><strong>Proposed workspace change</strong><p>'+safe(assistant.summary)+'</p><small>'+(assistant.changed?'Review, then apply this proposal. Nothing has been written yet.':'Codex did not propose a workspace change.')+'</small><div class="cluster">'+(assistant.changed?button('assistant-apply','Review and apply','','btn primary'):'')+button('assistant-clear','Dismiss','','btn')+'</div></div>':'<label class="assistant-command">Ask Codex to manage Folio<textarea id="assistant-command" maxlength="2000" placeholder="For example: create a Rp2,000,000 monthly Food & drink budget and add a savings goal for an emergency fund."></textarea></label><div class="cluster">'+button('assistant-codex',assistant?.loading?'Codex is working…':'Ask Codex','','btn primary',assistant?.loading?'disabled':'')+'</div>';
+ const body='<div class="assistant-workspace"><h3>Codex workspace assistant</h3><p class="form-note">Codex can propose changes across transactions, budgets, debts, subscriptions, goals, investments, categories, and money sources. It cannot access passwords or the server. You approve every write.</p>'+assistantBody+'</div><div class="assistant-advice">'+(!proposal?'<p class="form-note">Generate educational planning guidance from aggregate financial figures.</p><div class="cluster">'+button('advice-codex','Financial plan with Codex','','btn')+button('advice-claude','Financial plan with Claude','','btn')+'</div>':
+  '<p>'+safe(proposal.summary)+'</p>'+(proposal.actions.length?'<div class="history">'+proposal.actions.map(action=>'<div class="list-item"><div class="row-main"><strong>'+safe(action.category)+' budget</strong><small>'+safe(action.reason)+'</small></div><b>'+safe(report(action.amount))+'</b></div>').join('')+'</div>'+button('advice-apply','Apply budget proposal','','btn primary'):'')+(proposal.watchlist.length?'<ul class="advice-watchlist">'+proposal.watchlist.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ul>':'')+button('advice-clear','Generate another','','btn'))+'</div>';
+ return '<section class="panel ai-plan">'+panelTitle('AI financial workspace','Ask, preview, then approve.')+body+'</div></section>';
+}
+async function generateAssistant(){
+ const command=$('#assistant-command')?.value.trim();
+ if(!command)return toast('Tell Codex what to change.');
+ assistantProposal={loading:true};render();
+ try{assistantProposal=await window.Folio.api('assistant',{provider:'codex',command,revision:window.Folio.revision});render();}
+ catch(error){assistantProposal=null;render();toast(error.message||'Codex could not prepare the change.');}
+}
+function applyAssistant(){
+ if(!assistantProposal?.workspace||assistantProposal.revision!==window.Folio.revision)return toast('Your workspace changed. Ask Codex again.');
+ confirmAction('Apply Codex proposal?',assistantProposal.summary+' This replaces the current workspace with the reviewed proposal using revision '+assistantProposal.revision+'.','Apply proposal',()=>save(assistantProposal.workspace,'Codex proposal applied.',true).then(saved=>{if(saved)assistantProposal=null;}));
 }
 async function generateAdvice(provider){
  adviceProposal={loading:true};render();
@@ -380,17 +394,18 @@ async function convert(event) {
  conversionResult();
 }
 const modal=$('#dialog');
-const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments};
+const content={overview,transactions,budgets,debts,subscriptions,goals,currency:currencyConverter,investments,tax:()=>'<div id="tax-root" class="tax"></div>'};
 let lastPage;
 function render() {
  const page=route(), mobile=[pages[0],pages[1],pages[3],pages[5]];
  const group=rows=>'<div class="nav-group">'+rows.map(item=>navLink(item)).join('')+'</div>';
- $('#navigation').innerHTML='<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7));
+ $('#navigation').innerHTML='<p class="nav-label">Workspace</p>'+group([...pages.slice(0,3),pageMap.get('investments')])+'<p class="nav-label">Plan ahead</p>'+group(pages.slice(3,7))+'<p class="nav-label">Tax</p>'+group([pageMap.get('tax')]);
  $('#mobile-nav').innerHTML=mobile.map(item=>navLink(item,true)).join('')+button('more','More','more','side-link',mobile.some(item=>item[0]===page)?'':'aria-current="page"');
  $('#crumb').textContent=pageMap.get(page)[1];
  $('#bell-dot').hidden=!reminders().some(item=>daysAway(item.due)<=item.lead);
  $('#main').innerHTML='<div class="enter">'+content[page]()+'</div>';
  if(page==='currency')conversionResult();
+ if(page==='tax')window.FolioTax?.mount($('#tax-root'));
  if(page!==lastPage){scrollTo(0,0);lastPage=page;}
 }
 let doSubmit;
@@ -833,7 +848,7 @@ function settings() {
  '<section class="settings-block"><div class="panel-title"><div><h3>Balance structure</h3><p class="form-note">Create optional categories and subcategories for banks, wallets, brokers, and exchanges.</p></div></div>'+unassignedRow+structureRows+(state.assetCategories.length?'':empty('No custom categories yet. Existing records use automatic categories.'))+'<div class="cluster">'+button('asset-category-add','Add category','plus')+button('asset-group-add','Add subcategory')+'</div></section>'+
  '<section class="settings-block"><div class="panel-title"><div><h3>Money sources</h3><p class="form-note">Bank, e-wallet, and cash balances come from their linked transactions.</p></div>'+button('account-add','Add source','plus')+'</div>'+sourceRows+(state.accounts.length?'':empty('No money sources yet. Legacy cash remains included in your total.'))+'<div class="cluster">'+button('balance-adjustment',state.transactions.length?'Adjust a balance':'Set opening balance','wallet')+'</div></section>'+
  (allocationHistory?'<section class="settings-block"><h3>Cash allocation history</h3><p class="form-note">Internal movements stay outside income, spending, budgets, and cash flow.</p>'+allocationHistory+'</section>':'')+
- '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Your records are saved to this Folio account. Export a backup any time.</p><div class="cluster">'+button('backup','Export backup','download')+button('restore','Import backup')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div></section>'+
+ '<section class="settings-block"><h3>Data and backups</h3><p class="form-note">Full backups include every financial record and workspace setting. Configuration exports include reporting currency, categories, subcategories, and money sources without balances or records.</p><div class="cluster">'+button('backup','Export full backup','download')+button('backup-configuration','Export configuration','download')+button('restore','Import file')+(legacyWorkspace()?button('legacy-import','Import old browser records'):'')+'</div><small>Passwords, passkeys, sessions, and server AI credentials are never exported.</small></section>'+
  '<section class="settings-block"><h3>Account</h3><p class="form-note">Manage your password, passkeys, and sign-in session.</p>'+button('security','Security','settings')+'</section>');
  const form=$('#settings-currency',modal);
  form.elements.currency.addEventListener('change',event=>{form.elements.manual.value=event.target.value===state.currency&&state.currency!=='IDR'?state.reportRate:'';});
@@ -884,13 +899,21 @@ async function importBackup(event) {
  if(!file)return;
  try {
   if(file.size>8*1024*1024)throw Error('File too large');
-  const next=JSON.parse(await file.text());
+  const parsed=window.Folio.backup.unpackBackup(JSON.parse(await file.text()));
+  if(!parsed)throw Error('Invalid backup');
+  if(parsed.kind==='configuration'){
+   const next=window.Folio.backup.applyConfiguration(state,parsed.configuration);
+   if(!validBackup(next))throw Error('Invalid configuration');
+   confirmAction('Import this configuration?','Currency, categories, subcategories, and money sources from '+file.name+' will be merged into this workspace. Financial records and balances stay unchanged.','Import configuration',()=>save(next,'Configuration imported.',true));
+   return;
+  }
+  const next=parsed.workspace;
   if(!validBackup(next))throw Error('Invalid backup');
   next.accounts??=[];
   next.assetCategories??=[];
   next.assetGroups??=[];
   next.investments??=[];
-  confirmAction('Restore this backup?','This replaces your current workspace with the records in '+file.name+'.','Restore backup',()=>save(next,'Backup restored.',true));
+  confirmAction('Restore this full backup?','This replaces your current workspace with every record and setting in '+file.name+'.','Restore full backup',()=>save(next,'Full backup restored.',true));
  } catch {feedback('This file is not a valid Folio backup.');}
 }
 function legacyWorkspace() {
@@ -992,13 +1015,17 @@ document.addEventListener('click',event=>{
   case 'advice-claude':void generateAdvice('claude');break;
   case 'advice-apply':applyAdvice();break;
   case 'advice-clear':adviceProposal=null;render();break;
+  case 'assistant-codex':void generateAssistant();break;
+  case 'assistant-apply':applyAssistant();break;
+  case 'assistant-clear':assistantProposal=null;render();break;
   case 'balance-adjustment':balanceAdjustment();break;
-  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[4],pages[6]].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
+  case 'more':openModal('More','<nav aria-label="More pages"><div class="nav-group">'+[pageMap.get('investments'),pages[2],pages[4],pages[6],pageMap.get('tax')].map(item=>navLink(item)).join('')+'</div>'+button('settings','Settings','settings','side-link')+'</nav>');break;
   case 'close':modal.close();break;
   case 'delete':removeRecord(kind,id);break;
   case 'legacy-import':importLegacy();break;
   case 'security':void window.Folio.openSecurity();break;
-  case 'backup':download('folio-backup-'+today()+'.json',JSON.stringify(state,null,2),'application/json');toast('Backup downloaded.');break;
+  case 'backup':download('folio-full-backup-'+today()+'.json',JSON.stringify(window.Folio.backup.createFullBackup(state),null,2),'application/json');toast('Full backup downloaded.');break;
+  case 'backup-configuration':download('folio-configuration-'+today()+'.json',JSON.stringify(window.Folio.backup.createConfigurationBackup(state),null,2),'application/json');toast('Configuration downloaded.');break;
   case 'restore':$('#import-file').click();break;
   case 'manual':{
    const group=$('#manual-rate');

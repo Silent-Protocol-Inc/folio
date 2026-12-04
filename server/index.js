@@ -5,11 +5,13 @@
  * See docs/ARCHITECTURE.md (request flow, security model) and docs/API.md (endpoints).
  */
 import {admissibleWorkspace} from './workspace-schema.js';
+import {taxApi} from './tax.js';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {checkPassword,fingerprint,fromBase64,hashPassword,randomToken,toBase64} from './password.js';
 import page from '../public/index.html';
 import dashboard from '../public/app.js';
 import investments from '../public/investments.js';
+import tax from '../public/tax.js';
 import auth from 'folio-browser:auth';
 import styles from '../public/style.css';
 import favicon from '../public/mark.svg';
@@ -24,6 +26,7 @@ const assets=new Map([
  ['/',[page,'text/html; charset=utf-8']],
  ['/app.js',[dashboard,'text/javascript; charset=utf-8']],
  ['/investments.js',[investments,'text/javascript; charset=utf-8']],
+ ['/tax.js',[tax,'text/javascript; charset=utf-8']],
  ['/auth.js',[auth,'text/javascript; charset=utf-8']],
  ['/style.css',[styles,'text/css; charset=utf-8']],
  ['/mark.svg',[favicon,'image/svg+xml']],
@@ -278,6 +281,34 @@ async function advice(request,db,session,env){
  if(!result)return fault(provider==='codex'?'Codex advice is not configured.':'Claude advice is not configured.',503);
  try{const parsed=JSON.parse(result.replace(/^```json\s*|\s*```$/g,''));const parsedAdvice=validAdvice(parsed,snapshot);return parsedAdvice?json({provider,advice:parsedAdvice}):fault('The provider returned an invalid proposal.',502);}catch{return fault('The provider returned an invalid proposal.',502);}
 }
+const assistantRules='You are the Folio workspace assistant. Follow the user request by returning JSON only: {"summary":string,"workspaceJson":string}. workspaceJson must be a JSON-encoded complete Folio workspace. Preserve every unrelated field and record exactly. Never invent completed payments, transactions, valuations, or balances. Never change version or demo. Use unique string ids for new records. Do not change authentication, users, roles, passwords, passkeys, sessions, or server configuration because they are outside the workspace. If the request is ambiguous or unsafe, return the original workspace unchanged and explain why in summary.';
+async function assistant(request,db,session,env){
+ const {provider,command,revision}=await input(request,8192);
+ if(provider!=='codex')return fault('Choose Codex.');
+ if(typeof command!=='string'||!command.trim()||command.trim().length>2000||!Number.isSafeInteger(revision)||revision<0)return fault('Enter a clear request.');
+ if(!await guardRate(request,db,'assistant',session.id,4))return tryLater();
+ const row=await prepare(db,'SELECT workspace,revision FROM folio_accounts WHERE id=? AND auth_epoch=?',session.id,session.auth_epoch).first();
+ if(!row)return fault('Sign in again.',401);
+ if(row.revision!==revision)return fault('Your workspace changed in another window. Reload Folio before asking Codex.',409);
+ const current=row.workspace?JSON.parse(row.workspace):null;
+ if(!admissibleWorkspace(current))return fault('Create or restore a valid workspace before asking Codex.');
+ const prompt=assistantRules+' User request: '+JSON.stringify(command.trim())+' Current workspace: '+JSON.stringify(current);
+ let result;
+ if(typeof env.FOLIO_CODEX_RUN==='function')result=await env.FOLIO_CODEX_RUN(prompt,'assistant');
+ else if(env.FOLIO_OPENAI_API_KEY){
+  const schema={type:'object',additionalProperties:false,required:['summary','workspaceJson'],properties:{summary:{type:'string'},workspaceJson:{type:'string'}}};
+  const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+env.FOLIO_OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:env.FOLIO_CODEX_MODEL||'gpt-5.6-luna',store:false,input:prompt,text:{format:{type:'json_schema',name:'folio_workspace_proposal',strict:true,schema}}})});
+  if(!response.ok)throw Error('Codex assistant is temporarily unavailable.');
+  const body=await response.json();result=body.output_text??body.output?.flatMap(item=>item.content??[]).map(item=>item.text??'').join('');
+ }else return fault('Codex assistant is not configured.',503);
+ try{
+  const parsed=JSON.parse(result.replace(/^```json\s*|\s*```$/g,''));
+  if(typeof parsed.summary!=='string'||typeof parsed.workspaceJson!=='string'||parsed.workspaceJson.length>workspaceLimit)return fault('Codex returned an invalid workspace proposal.',502);
+  const proposed=JSON.parse(parsed.workspaceJson);
+  if(!admissibleWorkspace(proposed))return fault('Codex returned a workspace proposal that Folio rejected.',502);
+  return json({provider:'codex',summary:parsed.summary.slice(0,2000),workspace:proposed,revision:row.revision,changed:JSON.stringify(proposed)!==JSON.stringify(current)});
+ }catch{return fault('Codex returned an invalid workspace proposal.',502);}
+}
 const requireOwner=session=>session.role==='owner';
 async function accounts(request,db,session){
  if(!requireOwner(session))return fault('Only an owner can manage workspace accounts.',403);
@@ -331,7 +362,9 @@ async function api(request,env,path){
  if(method==='POST'&&path==='/api/password')return changePassword(request,db,session);
  if(session.must_change)return fault('Change your temporary password first.',403);
  if((method==='GET'||method==='PUT')&&path==='/api/workspace')return workspace(request,db,session);
+ if(path==='/api/tax'||path.startsWith('/api/tax/'))return taxApi(request,path,{db,session,env,json,fault,input,prepare,guardRate,tryLater});
  if(method==='POST'&&path==='/api/advice')return advice(request,db,session,env);
+ if(method==='POST'&&path==='/api/assistant')return assistant(request,db,session,env);
  if((method==='GET'||method==='POST')&&path==='/api/accounts')return accounts(request,db,session);
  if(method==='PUT'&&path.startsWith('/api/accounts/'))return accountRole(request,db,session,path.slice('/api/accounts/'.length));
  if(method==='GET'&&path==='/api/passkeys'){

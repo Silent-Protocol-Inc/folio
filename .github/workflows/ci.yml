@@ -53,7 +53,7 @@ jobs:
       - name: Press every button on every page (throwaway SQLite, synthetic account)
         run: npm run test:press
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: press-budget-report
           path: press-budget-report.json
